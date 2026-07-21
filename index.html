@@ -1,0 +1,3072 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D Ultra Wave Shooter II - Kaçış</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #000; color: #fff; font-family: 'Segoe UI', sans-serif; overflow: hidden; user-select: none; }
+        canvas { display: block; margin: auto; }
+
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, rgba(10,10,10,1) 0%, rgba(0,0,0,1) 100%);
+            display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100;
+        }
+        button {
+            padding: 14px 36px; font-size: 20px; cursor: pointer; border: 2px solid transparent;
+            border-radius: 8px; font-weight: bold; transition: all 0.2s; text-transform: uppercase; margin: 8px;
+        }
+        button:hover { transform: translateY(-2px); filter: brightness(1.2); }
+
+        #ui {
+            position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.85);
+            padding: 12px; border-radius: 10px; font-size: 16px; pointer-events: none;
+            display: none; border: 2px solid #444; min-width: 180px; z-index: 10;
+        }
+        .ui-row { margin-bottom: 5px; display: flex; justify-content: space-between; gap: 20px; }
+        .ui-label { color: #aaa; font-size: 13px; }
+        .ui-val { font-weight: bold; }
+
+        #dialogueBox {
+            position: absolute; top: 70px; left: 50%; transform: translateX(-50%);
+            background: rgba(5,0,0,0.95); color: #ff3333; padding: 16px 32px;
+            border: 3px solid #ff0000; border-radius: 12px; font-size: 20px;
+            font-weight: 800; text-align: center; display: none; z-index: 200;
+            min-width: 350px; max-width: 700px; text-transform: uppercase; pointer-events: none;
+        }
+
+        #roomName {
+            position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.7); color: #f1c40f; padding: 6px 20px;
+            border-radius: 8px; font-size: 16px; font-weight: bold; display: none;
+            z-index: 10; pointer-events: none; border: 1px solid #f1c40f;
+        }
+
+        #inventory {
+            position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.85); padding: 10px 20px; border-radius: 10px;
+            display: none; z-index: 10; pointer-events: none; border: 2px solid #444;
+            display: none; flex-direction: row; gap: 15px; align-items: center;
+        }
+        .inv-item {
+            text-align: center; font-size: 13px; color: #aaa;
+            background: rgba(255,255,255,0.05); padding: 5px 10px; border-radius: 6px;
+            border: 1px solid #333;
+        }
+        .inv-item.active { border-color: #f1c40f; color: #f1c40f; }
+    </style>
+</head>
+<body>
+
+<!-- BAŞLANGIÇ EKRANI -->
+<div id="startScreen" class="overlay">
+    <h1 style="font-size:52px; letter-spacing:5px; color:#f1c40f; text-shadow: 0 0 30px #f1c40f; margin-bottom:5px;">
+        2D ULTRA WAVE SHOOTER II
+    </h1>
+    <p style="color:#666; margin-bottom:5px; font-size:16px;">— KAÇIŞ —</p>
+    <p style="color:#888; margin-bottom:40px; font-size:14px; max-width:500px; text-align:center;">
+        Kral yenildi. Ama savaş bitmedi. Kaçmak için tek yol yukarı...
+    </p>
+    <button id="startBtn" style="background:#f1c40f; color:#000;">BAŞLA</button>
+</div>
+
+<!-- OYUN SONU -->
+<div id="faintOverlay" style="position:absolute; top:0; left:0; width:100%; height:100%; background:#000; opacity:0; pointer-events:none; z-index:200; transition: opacity 1.2s ease;"></div>
+
+<div id="gameOverScreen" class="overlay" style="display:none;">
+    <h1 style="color:#ff0000; font-size:64px; text-shadow: 0 0 20px #ff0000;">ÖLDÜN</h1>
+    <p style="color:#888; margin-bottom:30px;">Generallerin seni buldu...</p>
+    <button onclick="location.reload()" style="background:#333; color:#fff;">YENİDEN BAŞLA</button>
+</div>
+
+<div id="victoryScreen" class="overlay" style="display:none;">
+    <h1 style="color:#f1c40f; font-size:56px; text-shadow: 0 0 20px #f1c40f;">KRAL OLDUN</h1>
+    <p style="color:#ccc; max-width:600px; text-align:center; font-size:18px; line-height:1.6; margin:20px 0;">
+        Ama doktor ve hapishanedekiler kaçtı, tüm güçleriyle sana saldıracaklar...
+    </p>
+    <button onclick="location.reload()" style="background:#333; color:#f1c40f;">YENİDEN OYNA</button>
+</div>
+
+
+<!-- UI -->
+<div id="ui">
+    <div class="ui-row"><span class="ui-label">❤️ CAN:</span> <span id="hpDisp" class="ui-val">100</span></div>
+    <div class="ui-row"><span class="ui-label">🩹 BANDAJ:</span> <span id="bandajDisp" class="ui-val">3</span></div>
+    <div class="ui-row"><span class="ui-label">🔫 SİLAH:</span> <span id="weaponDisp" class="ui-val">Tabanca</span></div>
+    <div style="margin-top:8px; font-size:11px; color:#555;">
+        WASD: Hareket | Fare: Nişan + Ateş<br>
+        F: Bandaj | TAB: Silah Değiştir
+    </div>
+</div>
+
+<div id="checkpointMenu" class="overlay" style="display:none; background:rgba(0,0,0,0.9); overflow-y:auto; padding:20px 0;">
+    <h2 style="color:#f1c40f; margin-bottom:20px;">📍 CHECKPOINT SEÇ</h2>
+    <div id="checkpointList" style="display:flex; flex-direction:column; gap:10px; min-width:300px; max-height:60vh; overflow-y:auto; padding-right:10px;"></div>
+    <button onclick="document.getElementById('checkpointMenu').style.display='none'; gameRunning=true;" 
+        style="margin-top:20px; background:#333; color:#aaa; border:1px solid #555;">KAPAT</button>
+</div>
+
+<div id="roomName">KRAL'IN TAHT ODASI</div>
+<div id="dialogueBox"></div>
+
+<!-- ENVANTER -->
+<div id="inventory">
+    <div class="inv-item active" id="inv-gun">🔫 Tabanca<br><small>25 hasar</small></div>
+    <div class="inv-item" id="inv-bandaj">🩹 Bandaj x<span id="bandajCount">3</span></div>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+canvas.width = 900;
+canvas.height = 560;
+
+// ============================================================
+// OYUN DEĞİŞKENLERİ
+// ============================================================
+let gameRunning = false;
+let keys = {}, mouse = {x:450, y:280};
+let screenShake = 0;
+let dialogueTimer = null;
+
+let player = {
+    x: 450, y: 450,
+    size: 20,
+    speed: 3.5,
+    hp: 100, maxHp: 100,
+    bandaj: 3,
+    weapon: 'gun',
+    shootCooldown: 0,
+    lastDirX: 0, lastDirY: -1,
+    dashTimer: 0, dashCooldown: 0, dashDirX: 0, dashDirY: 0
+};
+
+let bullets = [];
+let enemies = [];
+let particles = [];
+let blastRings = []; // Alan hasarı görsel halkaları
+let burnZones = []; // Doktorun lazeriyle yanmış zeminler
+
+function spawnBlastRing(x, y, radius, color) {
+    blastRings.push({ x, y, maxRadius: radius, radius: 5, life: 20, maxLife: 20, color });
+}
+let droppedItems = []; // Yere düşen silahlar
+window._darkMode = false;
+window._swampMode = false;
+let playerPoison = 0; // Zehir yığını
+let poisonTimer = 0;
+let healthPotion = false; // Can iksiri var mı
+let healthPotionTimer = 0; // 10 saniye = 600 frame
+let currentRoom = 'throne';
+let checkpoint = { room: 'throne', x: 450, y: 450, inventory: ['gun'] };
+
+// Envanter sistemi
+let inventory = ['gun']; // Sahip olunan silahlar
+let activeWeaponIdx = 0;
+const weaponStats = {
+    gun:      { name: 'Tabanca',       damage: 25, cooldown: 20, color: '#f1c40f', bullets: 1,  speed: 10, alt: null },
+    shotgun:  { name: 'Pompalı (Yayılma)', damage: 10, cooldown: 35, color: '#e67e22', bullets: 5,  speed: 8,  alt: 'shotgun_circle' },
+    shotgun_circle: { name: 'Pompalı (Daire)', damage: 15, cooldown: 50, color: '#e67e22', bullets: 12, speed: 6, alt: 'shotgun' },
+    rocket:   { name: 'Roketatar', damage: 90, cooldown: 65, color: '#c0392b', bullets: 1, speed: 6, alt: null, explosive: true, radius: 75, splashDamage: 50 },
+    smg:      { name: 'Makineli Tüfek', damage: 5, cooldown: 4, color: '#3498db', bullets: 1, speed: 12, alt: null },
+    dreamGun: { name: 'Hayalet Tabanca', damage: 10, cooldown: 60, color: '#95a5a6', bullets: 1, speed: 2.5, alt: null },
+};
+
+let altMode = false; // E tuşu ile alt mod
+let roomTransition = false;
+let roomTransitionAlpha = 0;
+let roomTransitionDir = 1; // 1: fade out, -1: fade in
+
+// Oda kapıları / geçiş noktaları
+let doors = [];
+let roomObjects = []; // duvarlar, sütunlar vb.
+
+// ============================================================
+// PARTİKÜL
+// ============================================================
+class Particle {
+    constructor(x, y, color, size = 3) {
+        this.x = x; this.y = y; this.color = color;
+        this.size = Math.random() * size + 1;
+        this.vx = Math.random() * 6 - 3;
+        this.vy = Math.random() * 6 - 3;
+        this.life = 1.0;
+        this.decay = Math.random() * 0.03 + 0.01;
+    }
+    update() { this.x += this.vx; this.y += this.vy; this.life -= this.decay; this.vx *= 0.95; this.vy *= 0.95; }
+    draw() {
+        ctx.globalAlpha = this.life;
+        ctx.fillStyle = this.color;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI*2); ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+}
+
+function applySplashDamage(x, y, radius, dmg, fromPlayer, excludeEnemy) {
+    if(fromPlayer) {
+        enemies.forEach(e => {
+            if(e === excludeEnemy) return;
+            let d = Math.hypot(x - (e.x+e.size/2), y - (e.y+e.size/2));
+            if(d < radius) e.hp -= dmg;
+        });
+    } else {
+        let d = Math.hypot(x - player.x, y - player.y);
+        if(d < radius) player.hp -= dmg;
+    }
+}
+
+function explosion(x, y, color, count = 12) {
+    for(let i = 0; i < count; i++) particles.push(new Particle(x, y, color));
+}
+
+// ============================================================
+// DİYALOG
+// ============================================================
+function showDialogue(text, duration = 3000) {
+    const box = document.getElementById('dialogueBox');
+    box.innerText = text;
+    box.style.display = 'block';
+    if(dialogueTimer) clearTimeout(dialogueTimer);
+    if(duration > 0) dialogueTimer = setTimeout(() => { box.style.display = 'none'; }, duration);
+}
+
+// ============================================================
+// ODA KURULUMU
+// ============================================================
+function setupRoom(roomId) {
+    enemies = [];
+    bullets = [];
+    doors = [];
+    roomObjects = [];
+    currentRoom = roomId;
+    window._darkMode = false;
+    window._swampMode = false;
+
+    if(roomId === 'throne') {
+        // Taht odası - başlangıç
+        document.getElementById('roomName').innerText = "KRAL'IN TAHT ODASI";
+        document.getElementById('roomName').style.display = 'block';
+
+        player.x = 450; player.y = 450;
+
+        // Yukarıda geçiş kapısı
+        doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'corridor1', color: '#f1c40f' });
+
+        // Tahta ait enkaz / dekor
+        roomObjects.push({ x: 350, y: 180, w: 200, h: 60, color: '#4a3000', label: 'TAHT (ENKAZ)' });
+        roomObjects.push({ x: 100, y: 100, w: 40, h: 200, color: '#2c2c2c' }); // sol sütun
+        roomObjects.push({ x: 760, y: 100, w: 40, h: 200, color: '#2c2c2c' }); // sağ sütun
+
+        setTimeout(() => {
+            showDialogue("KRAL YENİLDİ... AMA NEREDE GENERALLERİ?", 3000);
+            setTimeout(() => {
+                showDialogue("MARKETIN TÜMÜ MAHVOLDU. SADECE TABİİ SİLAHIN VE BANDAJIN KALDI!", 3500);
+                setTimeout(() => {
+                    showDialogue("YUKARI ÇIK! KAÇMAK İÇİN TEK YOL ORADAN!", 3000);
+                }, 4000);
+            }, 3500);
+        }, 1000);
+
+    } else if(roomId === 'corridor1') {
+        document.getElementById('roomName').innerText = "KORIDOR";
+        player.x = 450; player.y = 500;
+
+        // Yukarıda general odası kapısı
+        doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'generalRoom', color: '#e74c3c' });
+
+        // Koridorda sütunlar
+        for(let i = 0; i < 3; i++) {
+            roomObjects.push({ x: 150, y: 100 + i * 150, w: 35, h: 35, color: '#333' });
+            roomObjects.push({ x: 715, y: 100 + i * 150, w: 35, h: 35, color: '#333' });
+        }
+
+        setTimeout(() => {
+            showDialogue("KAN İZLERİ... GENERALLER YAKINDA!", 3000);
+        }, 500);
+
+    } else if(roomId === 'generalRoom') {
+        document.getElementById('roomName').innerText = "GENERAL ODASI";
+        player.x = 450; player.y = 480;
+        // Checkpoint kaydet
+        checkpoint = { room: 'generalRoom', x: 450, y: 480 };
+        checkpoint.inventory = [...inventory];
+        player.bandaj = 3;
+        showDialogue("💾 CHECKPOINT! BANDAJLAR YENİLENDİ!", 1500);
+
+        // 2 general - şimdilik hareketsiz
+        enemies.push({
+            x: 280, y: 100, size: 60, hp: 1000, maxHp: 1000,
+            speed: 0, type: 'general', shootCooldown: 0,
+            color: '#1e8449', label: 'GENERAL I'
+        });
+        enemies.push({
+            x: 560, y: 100, size: 60, hp: 1000, maxHp: 1000,
+            speed: 0, type: 'general', shootCooldown: 0,
+            color: '#1a5276', label: 'GENERAL II'
+        });
+
+        // Sütunlar
+        roomObjects.push({ x: 100, y: 80, w: 40, h: 40, color: '#444' });
+        roomObjects.push({ x: 760, y: 80, w: 40, h: 40, color: '#444' });
+        roomObjects.push({ x: 100, y: 400, w: 40, h: 40, color: '#444' });
+        roomObjects.push({ x: 760, y: 400, w: 40, h: 40, color: '#444' });
+
+        setTimeout(() => {
+            showDialogue("GENERAL I: BU KADAR... KRALIMIZIN İNTİKAMINI ALACAĞIZ!", 3500);
+            setTimeout(() => {
+                showDialogue("GENERAL II: KAÇAMAZSIN!", 3000);
+            }, 4000);
+        }, 800);
+
+    } else if(roomId === 'bossGauntlet') {
+        document.getElementById('roomName').innerText = "SON SINAV";
+        document.getElementById('roomName').style.borderColor = '#c0392b';
+        document.getElementById('roomName').style.color = '#c0392b';
+        player.x = 450; player.y = 490;
+        checkpoint = { room: 'bossGauntlet', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+        player.bandaj = 3;
+
+        // Sütunlar
+        roomObjects.push({ x: 60, y: 60, w: 45, h: 45, color: '#5d0000' });
+        roomObjects.push({ x: 795, y: 60, w: 45, h: 45, color: '#5d0000' });
+        roomObjects.push({ x: 60, y: 410, w: 45, h: 45, color: '#5d0000' });
+        roomObjects.push({ x: 795, y: 410, w: 45, h: 45, color: '#5d0000' });
+        roomObjects.push({ x: 250, y: 240, w: 40, h: 40, color: '#5d0000' });
+        roomObjects.push({ x: 610, y: 240, w: 40, h: 40, color: '#5d0000' });
+
+        window._gauntletWave = 0;
+        showDialogue("💾 CHECKPOINT! SON SINAV BAŞLIYOR...", 2000);
+        setTimeout(() => startGauntletWave(), 2500);
+
+    } else if(roomId === 'swamp') {
+        document.getElementById('roomName').innerText = "BATAKLIK";
+        document.getElementById('roomName').style.borderColor = '#2ecc71';
+        document.getElementById('roomName').style.color = '#2ecc71';
+        player.x = 450; player.y = 480;
+        checkpoint = { room: 'swamp', x: 450, y: 480 };
+        checkpoint.inventory = [...inventory];
+        player.bandaj = 3;
+        window._swampMode = true; // Yavaş hareket
+
+        // Bataklık canavarları - zehirli mermi atan
+        for(let i = 0; i < 5; i++) {
+            enemies.push({
+                x: 80 + i * 160, y: 60 + Math.random() * 150,
+                size: 45, hp: 300, maxHp: 300,
+                speed: 0.6, type: 'swampMonster',
+                color: '#1a5c1a', label: 'BATAKLIK CANAVARI',
+                shootCooldown: Math.floor(Math.random() * 100),
+                poisonStacks: 0
+            });
+        }
+
+        showDialogue("💾 CHECKPOINT! BATAKLIKTA YAVAŞLADIN... ZEHİRLİ MERMILERE DİKKAT!", 3500);
+
+    } else if(roomId === 'darkTunnel') {
+        document.getElementById('roomName').innerText = "KARANLIK TÜNEL";
+        document.getElementById('roomName').style.borderColor = '#555';
+        document.getElementById('roomName').style.color = '#aaa';
+        player.x = 450; player.y = 490;
+        checkpoint = { room: 'darkTunnel', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+        player.bandaj = 3;
+        window._darkMode = true;
+
+        // Kör düşmanlar - ses duyarak geliyor (oyuncuya yaklaşıyor)
+        for(let i = 0; i < 8; i++) {
+            enemies.push({
+                x: 100 + Math.random() * 700,
+                y: 30 + Math.random() * 300,
+                size: 30, hp: 80, maxHp: 80,
+                speed: 1.8 + Math.random() * 0.8,
+                type: 'blindEnemy', color: '#444',
+                label: 'KÖR DÜŞMAN',
+                hearRange: 200
+            });
+        }
+
+        showDialogue("💾 CHECKPOINT! IŞIKLAR SÖNDÜ... SESİNİ DUYUYORLAR!", 3500);
+
+    } else if(roomId === 'hybrid2Room') {
+        document.getElementById('roomName').innerText = "HYBRİD 2.0";
+        document.getElementById('roomName').style.borderColor = '#00bfff';
+        document.getElementById('roomName').style.color = '#00bfff';
+        player.x = 450; player.y = 490;
+        checkpoint = { room: 'hybrid2Room', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+        player.bandaj = 3;
+
+        // Sütunlar
+        // Köşe sütunları - ortada boş alan
+        roomObjects.push({ x: 30, y: 30, w: 50, h: 50, color: '#001a33' });
+        roomObjects.push({ x: 820, y: 30, w: 50, h: 50, color: '#001a33' });
+        roomObjects.push({ x: 30, y: 440, w: 50, h: 50, color: '#001a33' });
+        roomObjects.push({ x: 820, y: 440, w: 50, h: 50, color: '#001a33' });
+
+        enemies.push({
+            x: 400, y: 120, size: 80, hp: 5000, maxHp: 5000,
+            speed: 0.9, type: 'hybrid2', shootCooldown: 0, atkCooldown: 0,
+            color: '#00bfff', label: 'HYBRİD 2.0',
+            phase2: false, atkType: 0,
+            laserCharging: false, laserTimer: 0, laserAngle: 0
+        });
+
+        showDialogue("💾 CHECKPOINT!", 1500);
+        setTimeout(() => {
+            showDialogue("HYBRİD 2.0: MERHABA... SON GÖRÜŞMEMIZ OLACAK!", 3500);
+        }, 2000);
+
+    } else if(roomId === 'corridor2') {
+        setupCorridor2();
+        return;
+
+    } else if(roomId === 'finalWave') {
+        document.getElementById('roomName').innerText = "SON DALGA";
+        document.getElementById('roomName').style.borderColor = '#f1c40f';
+        document.getElementById('roomName').style.color = '#f1c40f';
+        player.x = 450; player.y = 490;
+
+        // Checkpoint kaydet
+        checkpoint = { room: 'finalWave', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+        player.bandaj = 3;
+        showDialogue("💾 CHECKPOINT! SON MUHAFIZLAR GELİYOR!", 2000);
+
+        // Mini dalga - 4 muhafız, farklı konumlarda, her biri 3 mermi atar
+        enemies.push({ x: 320, y: 80,  size: 40, hp: 2000, maxHp: 2000, speed: 0, type: 'finalGuard', shootCooldown: 0, color: '#e74c3c', label: 'MUHAFIZ I' });
+        enemies.push({ x: 545, y: 85,  size: 40, hp: 2000, maxHp: 2000, speed: 0, type: 'finalGuard', shootCooldown: 30, color: '#e67e22', label: 'MUHAFIZ II' });
+        enemies.push({ x: 55,  y: 230, size: 40, hp: 2000, maxHp: 2000, speed: 0, type: 'finalGuard', shootCooldown: 60, color: '#c0392b', label: 'MUHAFIZ III' });
+        enemies.push({ x: 755, y: 280, size: 40, hp: 2000, maxHp: 2000, speed: 0, type: 'finalGuard', shootCooldown: 90, color: '#d35400', label: 'MUHAFIZ IV' });
+        enemies.push({ x: 150, y: 420, size: 40, hp: 2000, maxHp: 2000, speed: 0, type: 'finalGuard', shootCooldown: 45, color: '#8e2f0b', label: 'MUHAFIZ V' });
+
+        // Sütunlar
+        roomObjects.push({ x: 430, y: 250, w: 40, h: 40, color: '#444' });
+
+    } else if(roomId === 'teleportBoss') {
+        document.getElementById('roomName').innerText = "HAYALET KOMUTAN";
+        document.getElementById('roomName').style.borderColor = '#9b59b6';
+        document.getElementById('roomName').style.color = '#9b59b6';
+        player.x = 450; player.y = 490;
+
+        // Checkpoint kaydet
+        checkpoint = { room: 'teleportBoss', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+        player.bandaj = 3;
+        showDialogue("💾 CHECKPOINT! HAYALET KOMUTAN BELİRDİ!", 2500);
+
+        enemies.push({
+            x: 400, y: 120, size: 70, hp: 3500, maxHp: 3500,
+            speed: 0, type: 'teleportBoss', shootCooldown: 0, atkCooldown: 0,
+            color: '#9b59b6', label: 'HAYALET KOMUTAN',
+            teleTimer: 130, teleporting: false, teleFlash: 0, visible: true
+        });
+
+    } else if(roomId === 'rocketBoss') {
+        document.getElementById('roomName').innerText = "TOPÇU KOMUTANI";
+        document.getElementById('roomName').style.borderColor = '#c0392b';
+        document.getElementById('roomName').style.color = '#c0392b';
+        player.x = 450; player.y = 490;
+
+        // Checkpoint kaydet
+        checkpoint = { room: 'rocketBoss', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+        player.bandaj = 3;
+        showDialogue("💾 CHECKPOINT! TOPÇU KOMUTANI ROKETATARLA GELİYOR!", 2500);
+
+        enemies.push({
+            x: 400, y: 120, size: 75, hp: 4200, maxHp: 4200,
+            speed: 0.8, type: 'rocketGeneral', shootCooldown: 0, atkCooldown: 0,
+            color: '#c0392b', label: 'TOPÇU KOMUTANI'
+        });
+
+        // Siperler
+        roomObjects.push({ x: 200, y: 300, w: 60, h: 60, color: '#444' });
+        roomObjects.push({ x: 640, y: 300, w: 60, h: 60, color: '#444' });
+
+    } else if(roomId === 'laboratory') {
+        document.getElementById('roomName').innerText = "LABORATUVAR";
+        document.getElementById('roomName').style.borderColor = '#1abc9c';
+        document.getElementById('roomName').style.color = '#1abc9c';
+        player.x = 780; player.y = 300;
+
+        // Checkpoint kaydet
+        checkpoint = { room: 'laboratory', x: 780, y: 300 };
+        checkpoint.inventory = [...inventory];
+
+        // Laboratuvar dekoru
+        roomObjects.push({ x: 100, y: 150, w: 80, h: 40, color: '#2c3e50', label: 'MASA' });
+        roomObjects.push({ x: 100, y: 350, w: 80, h: 40, color: '#2c3e50', label: 'MASA' });
+        roomObjects.push({ x: 400, y: 480, w: 120, h: 30, color: '#34495e', label: 'DOLAP' });
+
+        // Doktor NPC (cutscene sırasında konuşuyor, düşman değil)
+        roomObjects.push({ x: 380, y: 240, w: 40, h: 60, color: '#ecf0f1', label: '🧑‍⚕️ DOKTOR' });
+
+        // Kaçış kapısı - anahtar gerekiyor
+        doors.push({ x: 800, y: 0, w: 100, h: 30, target: 'labEscape', color: '#95a5a6', requiresKey: true, label: 'ANAHTAR LAZIM' });
+
+        player.disarmed = false;
+        player.hasKey = false;
+
+        showDialogue("🔬 Laboratuvara girer girmez başın dönmeye başlıyor...", 2000);
+
+        setTimeout(() => {
+            document.getElementById('faintOverlay').style.opacity = '1';
+        }, 300);
+
+        setTimeout(() => {
+            // Silahları çal, masada dursun
+            window._labStolenWeapons = inventory.length ? [...inventory] : ['gun'];
+            inventory = [];
+            activeWeaponIdx = 0;
+            player.disarmed = true;
+            updateInventoryUI();
+            roomObjects.push({ x: 340, y: 150, w: 100, h: 30, color: '#7f1d1d', label: '🔫 SİLAHLARIN (MASADA)' });
+            showDialogue("😵 Gözlerini açtığında silahların elinde değil...", 2500);
+        }, 1800);
+
+        setTimeout(() => {
+            document.getElementById('faintOverlay').style.opacity = '0';
+        }, 2000);
+
+        setTimeout(() => {
+            showDialogue("😈 DOKTOR: HAHAHA! Artık hiçbir şey yapamazsın!", 3000);
+        }, 4500);
+
+        setTimeout(() => {
+            let w1 = window._labStolenWeapons[0] || 'gun';
+            let w2 = window._labStolenWeapons[1] || window._labStolenWeapons[0] || 'gun';
+            enemies.push({ x: 150, y: 480, size: 34, hp: 900, maxHp: 900, speed: 1.3, type: 'zombie', zWeapon: w1, shootCooldown: 0, color: '#556b2f', label: 'ZOMBİ I (' + (weaponStats[w1]?.name || w1) + ')' });
+            enemies.push({ x: 700, y: 480, size: 34, hp: 900, maxHp: 900, speed: 1.3, type: 'zombie', zWeapon: w2, shootCooldown: 45, color: '#4a6741', label: 'ZOMBİ II (' + (weaponStats[w2]?.name || w2) + ')' });
+            droppedItems.push({ x: 400, y: 195, item: 'key', size: 20 });
+            showDialogue("🧟 ZOMBİLER SALDIRIYOR! Doktorun arkasından anahtarı al ve kaç!", 3000);
+        }, 7500);
+
+    } else if(roomId === 'labEscape') {
+        document.getElementById('roomName').innerText = "KAÇIŞ KORİDORU";
+        document.getElementById('roomName').style.borderColor = '#95a5a6';
+        document.getElementById('roomName').style.color = '#95a5a6';
+        player.x = 450; player.y = 490;
+        checkpoint = { room: 'labEscape', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+        window._darkMode = true;
+        player.hasMazeKey = false;
+        window._crateOpened = false;
+
+        showDialogue("💨 KAÇTIN! Ama elektrikler kesik, sadece yakınını görebiliyorsun...", 3500);
+
+        // Labirent duvarları
+        roomObjects.push({ x: 130, y: 100, w: 20,  h: 280, color: '#4a4a5e' });
+        roomObjects.push({ x: 130, y: 100, w: 280, h: 20,  color: '#4a4a5e' });
+        roomObjects.push({ x: 390, y: 100, w: 20,  h: 180, color: '#4a4a5e' });
+        roomObjects.push({ x: 250, y: 280, w: 20,  h: 200, color: '#4a4a5e' });
+        roomObjects.push({ x: 250, y: 280, w: 300, h: 20,  color: '#4a4a5e' });
+        roomObjects.push({ x: 530, y: 150, w: 20,  h: 150, color: '#4a4a5e' });
+        roomObjects.push({ x: 530, y: 150, w: 220, h: 20,  color: '#4a4a5e' });
+        roomObjects.push({ x: 730, y: 150, w: 20,  h: 280, color: '#4a4a5e' });
+        roomObjects.push({ x: 400, y: 420, w: 330, h: 20,  color: '#4a4a5e' });
+
+        // Silah kasası (kilitli görünüyor)
+        roomObjects.push({ x: 790, y: 180, w: 50, h: 50, color: '#7f1d1d', label: '🔒 SİLAH KASASI' });
+        window._crateX = 815; window._crateY = 205;
+
+        // Labirent anahtarı (gizli bir köşede)
+        droppedItems.push({ x: 175, y: 210, item: 'mazeKey', size: 20 });
+
+        // Çıkış kapısı - kasa açılmadan kullanılamaz
+        doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'mutantZombie', color: '#c0392b', requiresCrate: true, label: 'ÖNCE KASAYI AÇ' });
+
+    } else if(roomId === 'mutantZombie') {
+        document.getElementById('roomName').innerText = "???";
+        document.getElementById('roomName').style.borderColor = '#8e2f0b';
+        document.getElementById('roomName').style.color = '#8e2f0b';
+        player.x = 450; player.y = 490;
+
+        checkpoint = { room: 'mutantZombie', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+        window._dreamTriggered = false;
+        window._mutantSpawned = false;
+
+        // Doktor kısa süreliğine sahnede
+        roomObjects.push({ x: 380, y: 200, w: 40, h: 60, color: '#ecf0f1', label: '🧑‍⚕️ DOKTOR' });
+
+        showDialogue("😈 DOKTOR: Aferin, buraya kadar geldin...", 2500);
+
+        setTimeout(() => {
+            if(currentRoom !== 'mutantZombie') return;
+            showDialogue("😈 DOKTOR: Bol şans, buna ihtiyacın olacak!", 2500);
+        }, 2600);
+
+        setTimeout(() => {
+            if(currentRoom !== 'mutantZombie') return;
+            // Doktor kaçar
+            roomObjects = roomObjects.filter(o => o.label !== '🧑‍⚕️ DOKTOR');
+            showDialogue("💨 Doktor kaçtı!", 1500);
+        }, 5300);
+
+        setTimeout(() => {
+            if(currentRoom !== 'mutantZombie') return;
+            let stolen = (window._labStolenWeapons && window._labStolenWeapons.length) ? window._labStolenWeapons : ['gun'];
+            enemies.push({
+                x: 400, y: 120, size: 85, hp: 4000, maxHp: 4000,
+                speed: 0.9, type: 'mutantZombie', shootCooldown: 0, atkCooldown: 0,
+                color: '#6b2d0a', label: 'MUTANT ZOMBİ',
+                stolenWeapons: stolen
+            });
+            window._mutantSpawned = true;
+            showDialogue("🧟‍♂️ MUTANT ZOMBİ! Senin tüm silahlarını aynı anda kullanıyor!", 3500);
+        }, 7000);
+
+    } else if(roomId === 'dreamFight') {
+        document.getElementById('roomName').innerText = "RÜYA";
+        document.getElementById('roomName').style.borderColor = '#95a5a6';
+        document.getElementById('roomName').style.color = '#95a5a6';
+        player.x = 450; player.y = 490;
+
+        // Gerçek silahları sakla, elinde sadece hayalet tabanca kalsın
+        window._preDreamInventory = [...inventory];
+        inventory = ['dreamGun'];
+        activeWeaponIdx = 0;
+        player.disarmed = false;
+        updateInventoryUI();
+        window._dreamShotFired = false;
+
+        enemies.push({
+            x: 400, y: 130, size: 60, hp: 99999, maxHp: 99999,
+            speed: 0, type: 'theHero', shootCooldown: 0,
+            color: '#dcdcdc', label: 'THE HERO'
+        });
+
+        showDialogue("👤 THE HERO: ASLA BAŞARAMAYACAKSIN!", 3000);
+
+    } else if(roomId === 'cloneIntro') {
+        document.getElementById('roomName').innerText = "LABORATUVAR";
+        document.getElementById('roomName').style.borderColor = '#9b59b6';
+        document.getElementById('roomName').style.color = '#9b59b6';
+        player.x = 450; player.y = 490;
+
+        // Uyanınca silahsız - doktor daha sonra bilinçli olarak geri verecek
+        inventory = [];
+        activeWeaponIdx = 0;
+        player.disarmed = true;
+        updateInventoryUI();
+
+        checkpoint = { room: 'cloneIntro', x: 450, y: 490 };
+        checkpoint.inventory = [];
+        window._cloneSpawned = false;
+
+        showDialogue("😨 Uyandın... Ama silahların hâlâ elinde değil.", 2500);
+
+        setTimeout(() => {
+            if(currentRoom !== 'cloneIntro') return;
+            roomObjects.push({ x: 380, y: 200, w: 40, h: 60, color: '#ecf0f1', label: '🧑‍⚕️ DOKTOR' });
+            showDialogue("😈 DOKTOR: Mükemmel... Şimdi asıl planımı görme zamanı.", 3000);
+        }, 2600);
+
+        setTimeout(() => {
+            if(currentRoom !== 'cloneIntro') return;
+            showDialogue("😈 DOKTOR: Sana itaat edecek, benim kontrolümde bir kral yaratıyorum... SENDEN!", 3500);
+        }, 6000);
+
+        setTimeout(() => {
+            if(currentRoom !== 'cloneIntro') return;
+            // Doktor adil(!) bir dövüş için silahları geri veriyor
+            inventory = (window._preDreamInventory && window._preDreamInventory.length) ? [...window._preDreamInventory] : ['gun','shotgun','shotgun_circle','rocket','smg'];
+            activeWeaponIdx = 0;
+            player.disarmed = false;
+            updateInventoryUI();
+            checkpoint.inventory = [...inventory];
+            showDialogue("😈 DOKTOR: Al bakalım silahlarını... Adil bir dövüş istiyorum!", 3000);
+        }, 9700);
+
+        setTimeout(() => {
+            if(currentRoom !== 'cloneIntro') return;
+            let cloneWeapons = (window._preDreamInventory && window._preDreamInventory.length) ? window._preDreamInventory : ['gun','shotgun','shotgun_circle','rocket','smg'];
+            enemies.push({
+                x: 400, y: 120, size: 40, hp: 5500, maxHp: 5500,
+                speed: 1.4, type: 'playerClone', shootCooldown: 0, atkCooldown: 0,
+                color: '#f1c40f', label: 'KLON',
+                cloneWeapons: cloneWeapons, tauntTimer: 0, tauntIdx: 0
+            });
+            window._cloneSpawned = true;
+            roomObjects = roomObjects.filter(o => o.label !== '🧑‍⚕️ DOKTOR');
+            showDialogue("🫥 KLON BELİRDİ! Doktor kaçtı!", 2500);
+        }, 13000);
+
+    } else if(roomId === 'murdererGhostRoom') {
+        document.getElementById('roomName').innerText = "???";
+        document.getElementById('roomName').style.borderColor = '#4b0082';
+        document.getElementById('roomName').style.color = '#4b0082';
+        player.x = 450; player.y = 490;
+
+        checkpoint = { room: 'murdererGhostRoom', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+        player.bandaj = 3;
+        window._ghostSpawned = false;
+
+        showDialogue("👻 THE MURDERER'IN HAYALETİ BELİRDİ!", 3000);
+
+        setTimeout(() => {
+            if(currentRoom !== 'murdererGhostRoom') return;
+            enemies.push({
+                x: 400, y: 50, size: 100, hp: 5000, maxHp: 5000,
+                speed: 0, type: 'murdererGhost', shootCooldown: 0, cloneCooldown: 0,
+                phase2: false, swapCooldown: 0, dying: false
+            });
+            window._ghostSpawned = true;
+            showDialogue("👻 THE MURDERER: SENİNLE SONUNA KADAR SAVAŞACAĞIM!", 3000);
+        }, 2000);
+
+    } else if(roomId === 'theKingRoom') {
+        document.getElementById('roomName').innerText = "TAHT ODASI";
+        document.getElementById('roomName').style.borderColor = '#f1c40f';
+        document.getElementById('roomName').style.color = '#f1c40f';
+        player.x = 450; player.y = 490;
+
+        checkpoint = { room: 'theKingRoom', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+        player.bandaj = 3;
+        window._kingSpawned = false;
+
+        showDialogue("👑 THE KING KARŞINA ÇIKIYOR!", 3000);
+
+        setTimeout(() => {
+            if(currentRoom !== 'theKingRoom') return;
+            enemies.push({
+                x: 400, y: 50, size: 120, hp: 7500, maxHp: 7500,
+                speed: 0, type: 'theKing', shootCooldown: 0, potionCooldown: 0,
+                phaseTransition: false
+            });
+            window._kingSpawned = true;
+            showDialogue("👑 THE KING: BURAYA KADAR GELMEN BÜYÜK HATAYDI!", 3000);
+        }, 2000);
+
+    } else if(roomId === 'guardsRoom') {
+        document.getElementById('roomName').innerText = "HAPİSHANE GİRİŞİ";
+        document.getElementById('roomName').style.borderColor = '#7f8c8d';
+        document.getElementById('roomName').style.color = '#7f8c8d';
+        player.x = 450; player.y = 490;
+
+        checkpoint = { room: 'guardsRoom', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+        player.bandaj = 3;
+
+        showDialogue("🛡️ 2 BEKÇİ YOLUNU KESİYOR!", 2500);
+
+        enemies.push({ x: 280, y: 120, size: 45, hp: 200, maxHp: 200, speed: 1.1, type: 'bekci', shootCooldown: 0, shieldTimer: 0, label: 'BEKÇİ I' });
+        enemies.push({ x: 560, y: 120, size: 45, hp: 200, maxHp: 200, speed: 1.1, type: 'bekci', shootCooldown: 90, shieldTimer: 90, label: 'BEKÇİ II' });
+
+    } else if(roomId === 'prisonRoom') {
+        document.getElementById('roomName').innerText = "HAPİSHANE";
+        document.getElementById('roomName').style.borderColor = '#555';
+        document.getElementById('roomName').style.color = '#555';
+        player.x = 450; player.y = 490;
+
+        checkpoint = { room: 'prisonRoom', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+
+        // Boş hücreler
+        roomObjects.push({ x: 100, y: 100, w: 100, h: 80, color: '#2c2c2c', label: 'BOŞ HÜCRE' });
+        roomObjects.push({ x: 300, y: 100, w: 100, h: 80, color: '#2c2c2c', label: 'BOŞ HÜCRE' });
+        roomObjects.push({ x: 500, y: 100, w: 100, h: 80, color: '#2c2c2c', label: 'BOŞ HÜCRE' });
+        roomObjects.push({ x: 700, y: 100, w: 100, h: 80, color: '#2c2c2c', label: 'BOŞ HÜCRE' });
+
+        showDialogue("🔓 Hapishaneye vardın... Ama her yer bomboş, herkes kaçmış.", 3500);
+
+        setTimeout(() => {
+            gameRunning = false;
+            document.getElementById('victoryScreen').style.display = 'flex';
+        }, 3600);
+
+    } else if(roomId === 'chiefRoom') {
+        document.getElementById('roomName').innerText = "BAŞGENERAL ODASI";
+        document.getElementById('roomName').style.borderColor = '#8e44ad';
+        document.getElementById('roomName').style.color = '#8e44ad';
+        player.x = 450; player.y = 490;
+
+        // Checkpoint kaydet
+        checkpoint = { room: 'chiefRoom', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+        player.bandaj = 3;
+        showDialogue("💾 CHECKPOINT! BANDAJLAR YENİLENDİ!", 1500);
+
+        // Başgeneral - daha büyük, daha güçlü
+        enemies.push({
+            x: 375, y: 80, size: 90, hp: 3000, maxHp: 3000,
+            speed: 0, type: 'chiefGeneral', shootCooldown: 0,
+            color: '#6c3483', label: 'BAŞGENERAL',
+            phase2: false, atkCooldown: 0,
+            laserCharging: false, laserTimer: 0, laserAngle: 0
+        });
+
+        // Sütunlar
+        roomObjects.push({ x: 60, y: 60, w: 50, h: 50, color: '#3d1255' });
+        roomObjects.push({ x: 790, y: 60, w: 50, h: 50, color: '#3d1255' });
+        roomObjects.push({ x: 60, y: 420, w: 50, h: 50, color: '#3d1255' });
+        roomObjects.push({ x: 790, y: 420, w: 50, h: 50, color: '#3d1255' });
+        roomObjects.push({ x: 200, y: 60, w: 50, h: 50, color: '#3d1255' });
+        roomObjects.push({ x: 650, y: 60, w: 50, h: 50, color: '#3d1255' });
+
+        setTimeout(() => {
+            showDialogue("BAŞGENERAL: GENERALLERIMI YENDİN... AMA BEN ONLARDAN FARKLI!", 4000);
+        }, 800);
+    }
+}
+
+// ============================================================
+// ODA GEÇİŞİ
+// ============================================================
+function startRoomTransition(targetRoom) {
+    if(roomTransition) return;
+    roomTransition = true;
+    roomTransitionDir = 1;
+    roomTransitionAlpha = 0;
+
+    const fadeInterval = setInterval(() => {
+        roomTransitionAlpha += 0.05;
+        if(roomTransitionAlpha >= 1) {
+            clearInterval(fadeInterval);
+            setupRoom(targetRoom);
+            // Fade in
+            const fadeIn = setInterval(() => {
+                roomTransitionAlpha -= 0.05;
+                if(roomTransitionAlpha <= 0) {
+                    roomTransitionAlpha = 0;
+                    roomTransition = false;
+                    clearInterval(fadeIn);
+                }
+            }, 16);
+        }
+    }, 16);
+}
+
+// ============================================================
+// OYUNCU ATEŞİ
+// ============================================================
+function shoot() {
+    if(!gameRunning || player.frozenByChief) return;
+    if(player.disarmed) return;
+    if(player.shootCooldown > 0) return;
+
+    let wName = inventory[activeWeaponIdx] || 'gun';
+    let w = weaponStats[wName];
+    let angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+
+    if(wName === 'shotgun_circle') {
+        // Daire atışı
+        for(let i = 0; i < w.bullets; i++) {
+            let a = (i / w.bullets) * Math.PI * 2;
+            bullets.push({
+                x: player.x, y: player.y,
+                vx: Math.cos(a) * w.speed,
+                vy: Math.sin(a) * w.speed,
+                fromPlayer: true, damage: w.damage
+            });
+        }
+    } else {
+        for(let i = 0; i < w.bullets; i++) {
+            let spread = w.bullets > 1 ? (i - (w.bullets-1)/2) * 0.05 : 0;
+            bullets.push({
+                x: player.x, y: player.y,
+                vx: Math.cos(angle + spread) * w.speed,
+                vy: Math.sin(angle + spread) * w.speed,
+                fromPlayer: true, damage: w.damage,
+                explosive: w.explosive || false, radius: w.radius || 0, splashDamage: w.splashDamage || w.damage
+            });
+        }
+    }
+    player.shootCooldown = w.cooldown;
+    screenShake = 2;
+    explosion(player.x + Math.cos(angle)*25, player.y + Math.sin(angle)*25, w.color, 3);
+
+    // Rüya sahnesi - ilk mermi atılınca scripted yenilgi
+    if(currentRoom === 'dreamFight' && !window._dreamShotFired) {
+        window._dreamShotFired = true;
+        setTimeout(() => triggerDreamDefeat(), 500);
+    }
+}
+
+function triggerDreamDefeat() {
+    showDialogue("💀 THE HERO: Bunu biliyordum...", 2000);
+    setTimeout(() => {
+        document.getElementById('faintOverlay').style.opacity = '1';
+    }, 400);
+    setTimeout(() => {
+        setupRoom('cloneIntro');
+        document.getElementById('faintOverlay').style.opacity = '0';
+    }, 2200);
+}
+
+// ============================================================
+// UPDATE
+// ============================================================
+function update() {
+    if(!gameRunning || roomTransition) return;
+
+    // Hareket
+    let spd = window._swampMode ? player.speed * 0.45 : (player.slowedByChief ? player.speed * 0.35 : player.speed);
+    if(player.frozenByChief) { /* Donmuşsa sadece hareket etme */ }
+
+    let moveX = 0, moveY = 0;
+    if(!player.frozenByChief) {
+        let rev = player.reversedByChief ? -1 : 1;
+        if(keys['w'] || keys['arrowup']) moveY -= spd * rev;
+        if(keys['s'] || keys['arrowdown']) moveY += spd * rev;
+        if(keys['a'] || keys['arrowleft']) moveX -= spd * rev;
+        if(keys['d'] || keys['arrowright']) moveX += spd * rev;
+    }
+
+    // Çapraz harekette hız normalleştir
+    if(moveX !== 0 && moveY !== 0) { moveX *= 0.707; moveY *= 0.707; }
+
+    // Son hareket yönünü kaydet (dash için)
+    if(moveX !== 0 || moveY !== 0) {
+        let len = Math.hypot(moveX, moveY);
+        player.lastDirX = moveX / len;
+        player.lastDirY = moveY / len;
+    }
+
+    // Dash cooldown azalt
+    if(player.dashCooldown > 0) player.dashCooldown--;
+
+    // Dash aktifse hareketi dash hızıyla ez
+    if(player.dashTimer > 0) {
+        player.dashTimer--;
+        moveX = player.dashDirX * 14;
+        moveY = player.dashDirY * 14;
+    }
+
+    let newX = player.x + moveX;
+    let newY = player.y + moveY;
+
+    // Duvarlarla çarpışma
+    let blocked = false;
+    for(let obj of roomObjects) {
+        if(newX + player.size > obj.x && newX - player.size < obj.x + obj.w &&
+           newY + player.size > obj.y && newY - player.size < obj.y + obj.h) {
+            blocked = true; break;
+        }
+    }
+    // Düşmanlarla çarpışma
+    for(let e of enemies) {
+        if(Math.hypot(newX - (e.x+e.size/2), newY - (e.y+e.size/2)) < player.size + e.size/2) {
+            blocked = true; break;
+        }
+    }
+
+    if(!blocked) {
+        player.x = Math.max(player.size, Math.min(canvas.width - player.size, newX));
+        player.y = Math.max(player.size, Math.min(canvas.height - player.size, newY));
+    } else {
+        // X ve Y ayrı dene
+        let bx = false, by = false;
+        for(let obj of roomObjects) {
+            if(player.x + player.size + moveX > obj.x && player.x - player.size + moveX < obj.x + obj.w &&
+               player.y + player.size > obj.y && player.y - player.size < obj.y + obj.h) bx = true;
+            if(player.x + player.size > obj.x && player.x - player.size < obj.x + obj.w &&
+               player.y + player.size + moveY > obj.y && player.y - player.size + moveY < obj.y + obj.h) by = true;
+        }
+        if(!bx) player.x = Math.max(player.size, Math.min(canvas.width - player.size, player.x + moveX));
+        if(!by) player.y = Math.max(player.size, Math.min(canvas.height - player.size, player.y + moveY));
+    }
+
+    // Shoot cooldown
+    if(player.shootCooldown > 0) player.shootCooldown--;
+
+    // Silah kasası etkileşimi (labEscape)
+    if(currentRoom === 'labEscape' && !window._crateOpened) {
+        let cd = Math.hypot(player.x - window._crateX, player.y - window._crateY);
+        if(cd < player.size + 45) {
+            if(player.hasMazeKey) {
+                window._crateOpened = true;
+                inventory = (window._labStolenWeapons && window._labStolenWeapons.length) ? [...window._labStolenWeapons] : ['gun'];
+                if(!inventory.includes('smg')) inventory.push('smg');
+                activeWeaponIdx = 0;
+                player.disarmed = false;
+                updateInventoryUI();
+                checkpoint.inventory = [...inventory];
+                showDialogue("🔫 KASAYI AÇTIN! Makineli Tüfek buldun!", 3000);
+                setTimeout(() => {
+                    showDialogue("😈 DOKTOR (uzaktan): Seni bu yüzden bıraktım... Bana lazımsın, başka bir düşmana karşı!", 4000);
+                }, 3200);
+            } else if(!window._crateHintTime || Date.now() - window._crateHintTime > 3000) {
+                window._crateHintTime = Date.now();
+                showDialogue("🔒 Kasa kilitli, bir anahtar lazım...", 1800);
+            }
+        }
+    }
+
+    // Kapı kontrolü
+    for(let door of doors) {
+        if(player.x > door.x && player.x < door.x + door.w && player.y < door.y + door.h + 20 && player.y > door.y - 10) {
+            if(door.locked) {
+                showDialogue("🔒 KİLİTLİ! Buradan geçilmiyor...", 1200);
+            } else if(door.requiresCrate) {
+                if(window._crateOpened) {
+                    startRoomTransition(door.target);
+                } else {
+                    showDialogue("🔒 Önce silah kasasını aç!", 1200);
+                }
+            } else if(door.requiresKey) {
+                if(player.hasKey) {
+                    startRoomTransition(door.target);
+                } else {
+                    showDialogue("🔒 Anahtar lazım!", 1200);
+                }
+            } else if(enemies.length === 0 || currentRoom === 'throne' || currentRoom === 'corridor1') {
+                startRoomTransition(door.target);
+            } else {
+                showDialogue("GENERALLERİ YEN!", 1500);
+            }
+        }
+    }
+
+    // Yere düşen silahlar
+    for(let item of droppedItems) {
+        ctx.save();
+        // Parlama efekti
+        let glow = Math.sin(Date.now()*0.005)*0.4+0.6;
+        ctx.shadowBlur = 15 * glow;
+        ctx.shadowColor = '#e67e22';
+        ctx.fillStyle = '#e67e22';
+        ctx.beginPath();
+        ctx.arc(item.x, item.y, item.size/2, 0, Math.PI*2);
+        ctx.fill();
+        let icon = item.item === 'healthPotion' ? '💊' : ((item.item === 'key' || item.item === 'mazeKey') ? '🔑' : '🔫');
+        let label2 = item.item === 'healthPotion' ? 'Can İksiri' : (item.item === 'key' ? 'Anahtar' : (item.item === 'mazeKey' ? 'Labirent Anahtarı' : weaponStats[item.weapon]?.name || ''));
+        ctx.fillStyle = item.item === 'healthPotion' ? '#e74c3c' : ((item.item === 'key' || item.item === 'mazeKey') ? '#f1c40f' : '#e67e22');
+        ctx.shadowColor = ctx.fillStyle;
+        ctx.beginPath(); ctx.arc(item.x, item.y, item.size/2, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 14px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(icon, item.x, item.y+5);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#f1c40f';
+        ctx.font = '11px Arial';
+        ctx.fillText(label2, item.x, item.y - item.size/2 - 5);
+        ctx.textAlign = 'left';
+        ctx.restore();
+    }
+
+    // General II lazer çizgisi
+    for(let e of enemies) {
+        if((e.laserCharging) && e.laserAngle !== undefined) {
+            let progress = 1 - (e.laserTimer / 40);
+            ctx.save();
+            ctx.strokeStyle = `rgba(0, 150, 255, ${progress * 0.8})`;
+            ctx.lineWidth = 3 * progress;
+            ctx.shadowBlur = 20 * progress;
+            ctx.shadowColor = '#2980b9';
+            ctx.setLineDash([8, 4]);
+            ctx.beginPath();
+            ctx.moveTo(e.x+e.size/2, e.y+e.size/2);
+            ctx.lineTo(
+                e.x+e.size/2 + Math.cos(e.laserAngle) * 900,
+                e.y+e.size/2 + Math.sin(e.laserAngle) * 900
+            );
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.shadowBlur = 0;
+            ctx.restore();
+        }
+    }
+
+    // Mermiler
+    for(let b of bullets) { b.x += b.vx; b.y += b.vy; }
+    let edgeShrapnel = [];
+    bullets = bullets.filter(b => {
+        let outOfBounds = b.x <= 0 || b.x >= canvas.width || b.y <= 0 || b.y >= canvas.height;
+        if(outOfBounds) {
+            if(b.explosive) {
+                let cx = Math.max(2, Math.min(canvas.width - 2, b.x));
+                let cy = Math.max(2, Math.min(canvas.height - 2, b.y));
+                explosion(cx, cy, '#e67e22', 15);
+                spawnBlastRing(cx, cy, b.radius, '#e67e22');
+                screenShake = 6;
+                applySplashDamage(cx, cy, b.radius, b.splashDamage || b.damage, b.fromPlayer);
+                if(b.bossRocket) {
+                    // Merkeze doğru içe dönük yönlerde yay şeklinde şarapnel saç
+                    let baseAngle = Math.atan2(canvas.height/2 - cy, canvas.width/2 - cx);
+                    for(let i=0;i<5;i++) {
+                        let a = baseAngle + (i - 2) * 0.45;
+                        edgeShrapnel.push({ x:cx, y:cy, vx:Math.cos(a)*5, vy:Math.sin(a)*5, fromPlayer:false, damage:10 });
+                    }
+                }
+            }
+            return false;
+        }
+        return true;
+    });
+    if(edgeShrapnel.length) bullets = bullets.concat(edgeShrapnel);
+
+    // Mermi-duvar çarpışması
+    let shrapnel = [];
+    bullets = bullets.filter(b => {
+        for(let obj of roomObjects) {
+            if(b.x > obj.x && b.x < obj.x+obj.w && b.y > obj.y && b.y < obj.y+obj.h) {
+                if(b.explosive) {
+                    explosion(b.x, b.y, '#e67e22', 15);
+                    spawnBlastRing(b.x, b.y, b.radius, '#e67e22');
+                    screenShake = 6;
+                    applySplashDamage(b.x, b.y, b.radius, b.splashDamage || b.damage, b.fromPlayer);
+                    if(b.bossRocket) {
+                        // Geldiği yönün tersine (duvardan geri sekercesine) yay şeklinde şarapnel saç
+                        let baseAngle = Math.atan2(-b.vy, -b.vx);
+                        for(let i=0;i<5;i++) {
+                            let a = baseAngle + (i - 2) * 0.45;
+                            shrapnel.push({ x:b.x, y:b.y, vx:Math.cos(a)*5, vy:Math.sin(a)*5, fromPlayer:false, damage:10 });
+                        }
+                    }
+                } else {
+                    explosion(b.x, b.y, '#888', 4);
+                }
+                return false;
+            }
+        }
+        return true;
+    });
+    if(shrapnel.length) bullets = bullets.concat(shrapnel);
+
+    // Mermi-düşman çarpışması
+    bullets = bullets.filter(b => {
+        if(!b.fromPlayer) return true;
+        let hitEnemy = null;
+        enemies.forEach(e => {
+            let dist = Math.hypot(b.x - (e.x+e.size/2), b.y - (e.y+e.size/2));
+            if(dist < e.size/2 + 4 && !hitEnemy) hitEnemy = e;
+        });
+        if(hitEnemy) {
+            if(b.explosive) {
+                // Doğrudan vurulan tam hasar, çevresindekiler alan hasarı alır
+                enemies.forEach(e => {
+                    let d2 = Math.hypot(b.x - (e.x+e.size/2), b.y - (e.y+e.size/2));
+                    if(e.type === 'murdererClone') return;
+                    if(e.type === 'bekci' && e.shielded) return;
+                    if(e === hitEnemy) {
+                        e.hp -= b.damage;
+                    } else if(d2 < b.radius) {
+                        e.hp -= (b.splashDamage || b.damage);
+                    }
+                });
+                explosion(b.x, b.y, '#e67e22', 25);
+                spawnBlastRing(b.x, b.y, b.radius, '#e67e22');
+                screenShake = 10;
+            } else {
+                enemies.forEach(e => {
+                    let dist = Math.hypot(b.x - (e.x+e.size/2), b.y - (e.y+e.size/2));
+                    if(dist < e.size/2 + 4) {
+                        if(e.type === 'murdererClone') {
+                            explosion(b.x, b.y, '#555', 3);
+                        } else if(e.type === 'bekci' && e.shielded) {
+                            explosion(b.x, b.y, '#3498db', 4);
+                        } else if(player.healReversed) {
+                            e.hp = Math.min(e.maxHp, e.hp + (b.damage || 25));
+                            explosion(b.x, b.y, '#8e44ad', 5);
+                        } else {
+                            e.hp -= b.damage || 25;
+                            explosion(b.x, b.y, '#e74c3c', 5);
+                        }
+                    }
+                });
+            }
+        }
+        return !hitEnemy;
+    });
+
+    // İksir efektleri
+    if(player.frozenByChief) {
+        player.frozenTimer--;
+        if(player.frozenTimer <= 0) { player.frozenByChief = false; showDialogue("DONMA BİTTİ!", 1000); }
+    }
+    if(player.slowedByChief) {
+        player.slowTimer--;
+        if(player.slowTimer <= 0) { player.slowedByChief = false; showDialogue("YAVAŞLAMA BİTTİ!", 1000); }
+    }
+    if(player.reversedByChief) {
+        player.reverseTimer--;
+        if(player.reverseTimer <= 0) { player.reversedByChief = false; showDialogue("KONTROLLER NORMALE DÖNDÜ!", 1000); }
+    }
+    if(player.healReversed) {
+        player.healReverseTimer--;
+        if(player.healReverseTimer <= 0) { player.healReversed = false; showDialogue("YARDIM İKSİRİ BİTTİ!", 1000); }
+    }
+    if(player.darkPotion) {
+        player.darkPotionTimer--;
+        window._darkMode = true;
+        if(player.darkPotionTimer <= 0) { player.darkPotion = false; window._darkMode = false; showDialogue("KARANLIK DAĞILDI!", 1000); }
+    }
+    if(player.bigHitbox) {
+        player.bigHitboxTimer--;
+        if(player.bigHitboxTimer <= 0) { player.bigHitbox = false; showDialogue("BÜYÜTME İKSİRİ BİTTİ!", 1000); }
+    }
+    if(player.weaponSuppressed) {
+        player.weaponSuppressTimer--;
+        if(player.weaponSuppressTimer <= 0) {
+            player.weaponSuppressed = false;
+            inventory = player._savedInventory ? [...player._savedInventory] : inventory;
+            activeWeaponIdx = player._savedActiveIdx || 0;
+            updateInventoryUI();
+            showDialogue("SİLAHIN GERİ GELDİ!", 1000);
+        }
+    }
+
+    // Düşman güncellemeleri
+    enemies.forEach(e => {
+        if(e.type !== 'general' && e.type !== 'chiefGeneral' && e.type !== 'reaper' && e.type !== 'hybrid2' && e.type !== 'blindEnemy' && e.type !== 'swampMonster' && e.type !== 'greenBoss' && e.type !== 'hybridBoss' && e.type !== 'bigboss' && e.type !== 'boss' && e.type !== 'normal' && e.type !== 'miniboss' && e.type !== 'finalGuard' && e.type !== 'teleportBoss' && e.type !== 'rocketGeneral' && e.type !== 'zombie' && e.type !== 'mutantZombie' && e.type !== 'theHero' && e.type !== 'playerClone' && e.type !== 'murdererGhost' && e.type !== 'murdererClone' && e.type !== 'theKing' && e.type !== 'bekci') return;
+        if(!e.atkCooldown) e.atkCooldown = 0;
+        if(!e.phase2) e.phase2 = false;
+
+        // Normal general phase 2 kontrolü
+        if(e.type === 'general' && e.hp < e.maxHp * 0.5 && !e.phase2) {
+            e.phase2 = true;
+            explosion(e.x+e.size/2, e.y+e.size/2, e.color, 25);
+            showDialogue(e.label + ": ARTIK ŞAKAM YOK!", 2000);
+        }
+
+        e.atkCooldown++;
+
+        // Normal, miniboss, boss - oyuncuya doğru hareket
+        if(e.type === 'normal' || e.type === 'miniboss' || e.type === 'boss' || e.type === 'bigboss') {
+            let dx = player.x - (e.x + e.size/2);
+            let dy = player.y - (e.y + e.size/2);
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            if(dist > e.size) {
+                e.x += (dx/dist) * e.speed;
+                e.y += (dy/dist) * e.speed;
+                e.x = Math.max(15+e.size/2, Math.min(canvas.width-15-e.size/2, e.x));
+                e.y = Math.max(15+e.size/2, Math.min(canvas.height-15-e.size/2, e.y));
+            }
+            // Temas hasarı
+            if(dist < player.size + e.size/2 + 5) {
+                player.hp -= 0.5;
+                screenShake = 3;
+            }
+        }
+
+        // Son Dalga muhafızı - sabit durur, 3'lü mermi atar
+        if(e.type === 'finalGuard') {
+            let dx = player.x - (e.x + e.size/2);
+            let dy = player.y - (e.y + e.size/2);
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            e.shootCooldown++;
+            if(e.shootCooldown > 110) {
+                e.shootCooldown = 0;
+                let angle = Math.atan2(dy, dx);
+                for(let i=0;i<3;i++) {
+                    let sp = (i-1) * 0.18;
+                    bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(angle+sp)*4.5, vy:Math.sin(angle+sp)*4.5, fromPlayer:false, damage:14 });
+                }
+            }
+            // Temas hasarı
+            if(dist < player.size + e.size/2 + 5) {
+                player.hp -= 0.3;
+            }
+        }
+
+        // THE KING - ilk oyundan uyarlandı (MURDERER'ı çağırma hariç, tüm iksir sistemiyle)
+        // Bekçi - 5 saniyede 4'ü kalkanlı, 1'i açık
+        if(e.type === 'bekci') {
+            let dx = player.x - (e.x + e.size/2);
+            let dy = player.y - (e.y + e.size/2);
+            let dist = Math.sqrt(dx*dx + dy*dy);
+
+            e.shieldTimer = (e.shieldTimer || 0) + 1;
+            let cyclePos = e.shieldTimer % 300; // 5 saniyelik döngü (300 frame)
+            e.shielded = cyclePos < 240; // ilk 4 saniye kalkanlı, son 1 saniye açık
+
+            if(dist > 10) {
+                let mx = (dx/dist) * e.speed;
+                let my = (dy/dist) * e.speed;
+                let newEx = e.x + mx, newEy = e.y + my;
+                newEx = Math.max(10, Math.min(canvas.width - e.size - 10, newEx));
+                newEy = Math.max(50, Math.min(canvas.height - e.size - 10, newEy));
+                let blockedX = roomObjects.some(obj => newEx < obj.x+obj.w && newEx+e.size > obj.x && e.y < obj.y+obj.h && e.y+e.size > obj.y);
+                let blockedY = roomObjects.some(obj => e.x < obj.x+obj.w && e.x+e.size > obj.x && newEy < obj.y+obj.h && newEy+e.size > obj.y);
+                if(!blockedX) e.x = newEx;
+                if(!blockedY) e.y = newEy;
+            }
+
+            e.shootCooldown++;
+            if(e.shootCooldown > 70) {
+                e.shootCooldown = 0;
+                let angle = Math.atan2(dy, dx);
+                bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(angle)*6, vy:Math.sin(angle)*6, fromPlayer:false, damage:12 });
+            }
+
+            if(dist < player.size + e.size/2 + 5) {
+                player.hp -= 0.3;
+            }
+        }
+
+        if(e.type === 'theKing') {
+            e.shootCooldown++;
+            e.potionCooldown++;
+
+            // Faz geçişi - HP %50'nin altına düşünce (murderer çağırma YOK, direkt öfkelenir)
+            if(e.hp <= e.maxHp * 0.5 && !e.phaseTransition) {
+                e.phaseTransition = true;
+                screenShake = 20;
+                explosion(e.x+e.size/2, e.y+e.size/2, '#f1c40f', 60);
+                showDialogue("👑 THE KING: ARTIK TÜM GÜCÜMÜ GÖSTERECEĞİM!", 3000);
+            }
+
+            // İkinci öfke katmanı - HP %16.6'nın altına düşünce (orijinal oyundaki 5000/30000 oranı)
+            let isKingPhase2 = (e.hp <= e.maxHp * (5000/30000) && e.phaseTransition);
+            let shootLimit = isKingPhase2 ? 20 : 60;
+            let bulletSpeed = isKingPhase2 ? 6 : 9; // ilk oyundan daha hızlı mermiler
+
+            // Ateş - 45'li geniş yayılma
+            if(e.shootCooldown > shootLimit) {
+                e.shootCooldown = 0;
+                let angle = Math.atan2(player.y - (e.y+e.size/2), player.x - (e.x+e.size/2));
+                for(let i=0;i<45;i++) {
+                    let a = angle + (i-22) * 0.15;
+                    bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(a)*bulletSpeed, vy:Math.sin(a)*bulletSpeed, fromPlayer:false, damage:30 });
+                }
+            }
+
+            // İksir - faz 1: 10 saniyede bir, faz 2: 5 saniyede bir
+            let potionLimit = isKingPhase2 ? 300 : 600;
+            if(e.potionCooldown > potionLimit) {
+                e.potionCooldown = 0;
+                const potions = ['freeze','freeze','slow','slow','damage','damage','healReverse','dark','reverse','bigHitbox','weaponSuppress','damage'];
+                const chosen = potions[Math.floor(Math.random()*potions.length)];
+
+                if(chosen === 'freeze' && !player.frozenByChief) {
+                    player.frozenByChief = true; player.frozenTimer = 300;
+                    showDialogue("❄️ DONMA İKSİRİ!", 1200);
+                } else if(chosen === 'slow' && !player.slowedByChief) {
+                    player.slowedByChief = true; player.slowTimer = 300;
+                    showDialogue("🐢 YAVAŞLATMA İKSİRİ!", 1200);
+                } else if(chosen === 'damage') {
+                    player.hp = Math.max(1, player.hp - 30);
+                    explosion(player.x, player.y, '#f1c40f', 10);
+                    showDialogue("🩸 CAN İKSİRİ! -30 HP", 1200);
+                } else if(chosen === 'healReverse' && !player.healReversed) {
+                    player.healReversed = true; player.healReverseTimer = 300;
+                    showDialogue("💀 YARDIM İKSİRİ! MERMİLERİN ONA CAN VERİYOR!", 1500);
+                } else if(chosen === 'dark' && !player.darkPotion) {
+                    player.darkPotion = true; player.darkPotionTimer = 300;
+                    window._darkMode = true;
+                    showDialogue("🌑 KARANLIK İKSİRİ!", 1200);
+                } else if(chosen === 'reverse' && !player.reversedByChief) {
+                    player.reversedByChief = true; player.reverseTimer = 300;
+                    showDialogue("🔄 TERS KONTROL İKSİRİ!", 1200);
+                } else if(chosen === 'bigHitbox' && !player.bigHitbox) {
+                    player.bigHitbox = true; player.bigHitboxTimer = 300;
+                    showDialogue("🎯 BÜYÜTME İKSİRİ!", 1200);
+                } else if(chosen === 'weaponSuppress' && !player.weaponSuppressed) {
+                    player._savedInventory = [...inventory];
+                    player._savedActiveIdx = activeWeaponIdx;
+                    inventory = ['gun'];
+                    activeWeaponIdx = 0;
+                    updateInventoryUI();
+                    player.weaponSuppressed = true; player.weaponSuppressTimer = 300;
+                    showDialogue("🔫 SİLAH İKSİRİ! SİLAHIN NORMALE DÖNDÜ!", 1500);
+                }
+            }
+        }
+
+        // THE MURDERER'IN HAYALETİ - zor mod mantığı (ilk oyundan uyarlandı)
+        if(e.type === 'murdererGhost') {
+            // Ölüm eşiği - hp 30'un altına düşünce scripted ölüm
+            if(e.hp <= 30 && !e.dying) {
+                e.dying = true;
+                enemies = enemies.filter(en => en.type !== 'murdererClone');
+                bullets = [];
+                showDialogue("👻 THE MURDERER: BENİ ÖLDÜRDÜN... GİTMEM GEREK...", 3500);
+                setTimeout(() => {
+                    enemies = enemies.filter(en => en.type !== 'murdererGhost');
+                    showDialogue("💀 THE MURDERER YENİLDİ!", 2500);
+                }, 3600);
+                return;
+            }
+            if(e.dying) return;
+
+            // Phase 1 - HP %50'nin üstündeyken periyodik olarak 2 klon çıkarır
+            if(!e.phase2) {
+                e.cloneCooldown++;
+                if(e.cloneCooldown > 300) {
+                    e.cloneCooldown = 0;
+                    enemies = enemies.filter(en => en.type !== 'murdererClone');
+                    enemies.push({ x: e.x-180, y: e.y, size: 100, hp: e.maxHp, maxHp: e.maxHp, speed: 0, type: 'murdererClone', shootCooldown: 0, fakeHp: e.hp });
+                    enemies.push({ x: e.x+180, y: e.y, size: 100, hp: e.maxHp, maxHp: e.maxHp, speed: 0, type: 'murdererClone', shootCooldown: 0, fakeHp: e.hp });
+                }
+            }
+
+            // Phase 2 - HP %50'nin altına düşünce tetiklenir
+            if(!e.phase2 && e.hp <= e.maxHp * 0.5) {
+                e.phase2 = true;
+                screenShake = 20;
+                explosion(e.x+e.size/2, e.y+e.size/2, '#8e44ad', 50);
+                showDialogue("👻 THE MURDERER: KAÇMAYACAĞIM... SENİNLE SONUNA KADAR SAVAŞACAĞIM!", 4000);
+                enemies = enemies.filter(en => en.type !== 'murdererClone');
+                // 4 klon - canları boss ile aynı, sahte (gerçek hasar almazlar)
+                enemies.push({ x: e.x-200, y: e.y,     size: 100, hp: e.maxHp, maxHp: e.maxHp, speed: 0, type: 'murdererClone', shootCooldown: 0, fakeHp: e.hp });
+                enemies.push({ x: e.x+200, y: e.y,     size: 100, hp: e.maxHp, maxHp: e.maxHp, speed: 0, type: 'murdererClone', shootCooldown: 0, fakeHp: e.hp });
+                enemies.push({ x: 50,      y: 350,     size: 100, hp: e.maxHp, maxHp: e.maxHp, speed: 0, type: 'murdererClone', shootCooldown: 0, fakeHp: e.hp });
+                enemies.push({ x: 750,     y: 350,     size: 100, hp: e.maxHp, maxHp: e.maxHp, speed: 0, type: 'murdererClone', shootCooldown: 0, fakeHp: e.hp });
+                e.swapCooldown = 0;
+            }
+
+            // Phase 2 - klonlarla yer değiştirir
+            if(e.phase2) {
+                e.swapCooldown++;
+                if(e.swapCooldown > 180) {
+                    e.swapCooldown = 0;
+                    let clones = enemies.filter(en => en.type === 'murdererClone');
+                    if(clones.length > 0) {
+                        let target = clones[Math.floor(Math.random()*clones.length)];
+                        let tmpX = e.x, tmpY = e.y;
+                        e.x = target.x; e.y = target.y;
+                        target.x = tmpX; target.y = tmpY;
+                        explosion(e.x+e.size/2, e.y+e.size/2, '#8e44ad', 20);
+                    }
+                }
+            }
+
+            // Ateş - ilk oyundakinden daha hızlı mermi
+            e.shootCooldown++;
+            if(e.shootCooldown > 45) {
+                e.shootCooldown = 0;
+                let angle = Math.atan2(player.y - (e.y+e.size/2), player.x - (e.x+e.size/2));
+                let dmgPerBullet = e.phase2 ? 25 : 12;
+                for(let i=0;i<27;i++) {
+                    let a = angle + (i-13) * 0.23;
+                    bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(a)*9, vy:Math.sin(a)*9, fromPlayer:false, damage:dmgPerBullet });
+                }
+            }
+        }
+
+        // THE MURDERER'IN KLONU - sabit durur, sahte mermi atar (hasar vermez), gerçek hasar almaz
+        if(e.type === 'murdererClone') {
+            e.shootCooldown++;
+            if(e.shootCooldown > 45) {
+                e.shootCooldown = 0;
+                let angle = Math.atan2(player.y - (e.y+e.size/2), player.x - (e.x+e.size/2));
+                for(let i=0;i<27;i++) {
+                    let a = angle + (i-13) * 0.23;
+                    bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(a)*9, vy:Math.sin(a)*9, fromPlayer:false, damage:0, isFakeClone:true });
+                }
+            }
+        }
+
+        // Klon - oyuncunun silahını kullanır, psikolojik olarak dalga geçer
+        if(e.type === 'playerClone') {
+            let dx = player.x - (e.x + e.size/2);
+            let dy = player.y - (e.y + e.size/2);
+            let dist = Math.sqrt(dx*dx + dy*dy);
+
+            let moveEx = 0, moveEy = 0;
+            if(dist > 220) {
+                moveEx = (dx/dist) * e.speed;
+                moveEy = (dy/dist) * e.speed;
+            } else if(dist < 150) {
+                moveEx = -(dx/dist) * e.speed;
+                moveEy = -(dy/dist) * e.speed;
+            }
+            let newEx = e.x + moveEx;
+            let newEy = e.y + moveEy;
+            newEx = Math.max(10, Math.min(canvas.width - e.size - 10, newEx));
+            newEy = Math.max(50, Math.min(canvas.height - e.size - 10, newEy));
+            let blockedX = roomObjects.some(obj =>
+                newEx < obj.x + obj.w && newEx + e.size > obj.x &&
+                e.y < obj.y + obj.h && e.y + e.size > obj.y
+            );
+            let blockedY = roomObjects.some(obj =>
+                e.x < obj.x + obj.w && e.x + e.size > obj.x &&
+                newEy < obj.y + obj.h && newEy + e.size > obj.y
+            );
+            if(!blockedX) e.x = newEx;
+            if(!blockedY) e.y = newEy;
+
+            // Oyuncunun O AN seçili silahını kopyalar
+            let activeWeaponName = inventory[activeWeaponIdx] || 'gun';
+            let cw = weaponStats[activeWeaponName] || weaponStats['gun'];
+            e.shootCooldown++;
+            if(e.shootCooldown > cw.cooldown + 20) {
+                e.shootCooldown = 0;
+                let angle = Math.atan2(dy, dx);
+                if(cw.explosive) {
+                    bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(angle)*4, vy:Math.sin(angle)*4, fromPlayer:false, damage:35, explosive:true, radius:60, splashDamage:20 });
+                } else {
+                    let bCount = Math.min(cw.bullets, 5);
+                    for(let i=0;i<bCount;i++) {
+                        let sp = bCount > 1 ? (i - (bCount-1)/2) * 0.08 : 0;
+                        bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(angle+sp)*(cw.speed*0.9), vy:Math.sin(angle+sp)*(cw.speed*0.9), fromPlayer:false, damage:Math.round(cw.damage*0.8) });
+                    }
+                }
+            }
+
+            // Psikolojik dalga geçme replikleri
+            e.tauntTimer++;
+            if(e.tauntTimer > 240) {
+                e.tauntTimer = 0;
+                let taunts = [
+                    "🫥 KLON: Adalet mi? Sen sadece bir katilsin.",
+                    "🫥 KLON: Bu tahtı hak etmiyorsun.",
+                    "🫥 KLON: Ben senden daha iyi bir kral olacağım.",
+                    "🫥 KLON: Doktor haklıydı, sen zayıfsın."
+                ];
+                showDialogue(taunts[e.tauntIdx % taunts.length], 2200);
+                e.tauntIdx++;
+            }
+
+            if(dist < player.size + e.size/2 + 5) {
+                player.hp -= 0.4;
+            }
+        }
+
+        // Mutant Zombi - yavaşça yaklaşır, çalınan TÜM silahları aynı anda ateşler
+        if(e.type === 'mutantZombie') {
+            let dx = player.x - (e.x + e.size/2);
+            let dy = player.y - (e.y + e.size/2);
+            let dist = Math.sqrt(dx*dx + dy*dy);
+
+            // Phase 2'ye geçiş
+            if(!e.phase2 && e.hp < e.maxHp * 0.5) {
+                e.phase2 = true;
+                e.laserCharging = false;
+                e.laserTimer = 0;
+                e.laserCooldown = 100;
+                showDialogue("😱 MUTANT ZOMBİ ÇILDIRDI! DOKTORUN LAZERİNİ KULLANIYOR!", 3000);
+            }
+
+            let moveEx = 0, moveEy = 0;
+            if(dist > 5 && !(e.phase2 && e.laserCharging)) {
+                moveEx = (dx/dist) * e.speed;
+                moveEy = (dy/dist) * e.speed;
+            }
+            let newEx = e.x + moveEx;
+            let newEy = e.y + moveEy;
+            newEx = Math.max(10, Math.min(canvas.width - e.size - 10, newEx));
+            newEy = Math.max(50, Math.min(canvas.height - e.size - 10, newEy));
+            let blockedX = roomObjects.some(obj =>
+                newEx < obj.x + obj.w && newEx + e.size > obj.x &&
+                e.y < obj.y + obj.h && e.y + e.size > obj.y
+            );
+            let blockedY = roomObjects.some(obj =>
+                e.x < obj.x + obj.w && e.x + e.size > obj.x &&
+                newEy < obj.y + obj.h && newEy + e.size > obj.y
+            );
+            if(!blockedX) e.x = newEx;
+            if(!blockedY) e.y = newEy;
+
+            e.atkCooldown++;
+            if(e.atkCooldown > 100) {
+                e.atkCooldown = 0;
+                let angle = Math.atan2(dy, dx);
+                let cx = e.x + e.size/2, cy = e.y + e.size/2;
+                // Sahip olduğu TÜM silahları aynı anda ateşler
+                e.stolenWeapons.forEach(wKey => {
+                    let zw = weaponStats[wKey];
+                    if(!zw) return;
+                    if(zw.explosive) {
+                        bullets.push({ x:cx, y:cy, vx:Math.cos(angle)*4, vy:Math.sin(angle)*4, fromPlayer:false, damage:45, explosive:true, radius:55, splashDamage:28 });
+                    } else {
+                        let bCount = Math.min(zw.bullets, 8);
+                        for(let i=0;i<bCount;i++) {
+                            let sp = bCount > 1 ? (i - (bCount-1)/2) * 0.14 : 0;
+                            bullets.push({ x:cx, y:cy, vx:Math.cos(angle+sp)*(zw.speed*0.75), vy:Math.sin(angle+sp)*(zw.speed*0.75), fromPlayer:false, damage:Math.round(zw.damage*0.5) });
+                        }
+                    }
+                });
+                screenShake = 8;
+                explosion(cx, cy, '#8e2f0b', 12);
+            }
+
+            // Phase 2 - Doktorun lazeri: 3 saniye şarj, sonra o ana atılan yeri yakar
+            if(e.phase2) {
+                if(!e.laserCharging) {
+                    e.laserCooldown++;
+                    if(e.laserCooldown > 260) {
+                        e.laserCharging = true;
+                        e.laserTimer = 0;
+                        e.laserTargetX = player.x;
+                        e.laserTargetY = player.y;
+                        showDialogue("🔴 LAZER ŞARJ EDİLİYOR! KAÇ!", 1500);
+                    }
+                } else {
+                    e.laserTimer++;
+                    // Şarj sırasında uyarı parçacıkları
+                    if(e.laserTimer % 15 === 0) {
+                        explosion(e.laserTargetX, e.laserTargetY, '#ff0000', 3);
+                    }
+                    if(e.laserTimer >= 180) {
+                        // Lazer ateşleniyor
+                        e.laserCharging = false;
+                        e.laserCooldown = 0;
+                        let hitDist = Math.hypot(player.x - e.laserTargetX, player.y - e.laserTargetY);
+                        if(hitDist < 45) {
+                            player.hp -= 35;
+                            screenShake = 14;
+                        }
+                        explosion(e.laserTargetX, e.laserTargetY, '#ff3300', 30);
+                        spawnBlastRing(e.laserTargetX, e.laserTargetY, 45, '#ff3300');
+                        burnZones.push({ x: e.laserTargetX, y: e.laserTargetY, radius: 45, life: 300, tickTimer: 0 });
+                    }
+                }
+            }
+
+            if(dist < player.size + e.size/2 + 5) {
+                player.hp -= 0.5;
+            }
+        }
+
+        // Zombi - oyuncuya doğru yürür, çaldığı silahı kullanır
+        if(e.type === 'zombie') {
+            let dx = player.x - (e.x + e.size/2);
+            let dy = player.y - (e.y + e.size/2);
+            let dist = Math.sqrt(dx*dx + dy*dy);
+
+            let moveEx = 0, moveEy = 0;
+            if(dist > 5) {
+                moveEx = (dx/dist) * e.speed;
+                moveEy = (dy/dist) * e.speed;
+            }
+            let newEx = e.x + moveEx;
+            let newEy = e.y + moveEy;
+            newEx = Math.max(10, Math.min(canvas.width - e.size - 10, newEx));
+            newEy = Math.max(50, Math.min(canvas.height - e.size - 10, newEy));
+            let blockedX = roomObjects.some(obj =>
+                newEx < obj.x + obj.w && newEx + e.size > obj.x &&
+                e.y < obj.y + obj.h && e.y + e.size > obj.y
+            );
+            let blockedY = roomObjects.some(obj =>
+                e.x < obj.x + obj.w && e.x + e.size > obj.x &&
+                newEy < obj.y + obj.h && newEy + e.size > obj.y
+            );
+            if(!blockedX) e.x = newEx;
+            if(!blockedY) e.y = newEy;
+
+            let zw = weaponStats[e.zWeapon] || weaponStats['gun'];
+            e.shootCooldown++;
+            if(e.shootCooldown > zw.cooldown + 15) {
+                e.shootCooldown = 0;
+                let angle = Math.atan2(dy, dx);
+                if(zw.explosive) {
+                    bullets.push({
+                        x: e.x+e.size/2, y: e.y+e.size/2,
+                        vx: Math.cos(angle)*4, vy: Math.sin(angle)*4,
+                        fromPlayer: false, damage: 40, explosive: true, radius: 50, splashDamage: 25
+                    });
+                } else {
+                    let bCount = Math.min(zw.bullets, 5);
+                    for(let i=0;i<bCount;i++) {
+                        let sp = bCount > 1 ? (i - (bCount-1)/2) * 0.12 : 0;
+                        bullets.push({
+                            x: e.x+e.size/2, y: e.y+e.size/2,
+                            vx: Math.cos(angle+sp)*(zw.speed*0.7), vy: Math.sin(angle+sp)*(zw.speed*0.7),
+                            fromPlayer: false, damage: Math.round(zw.damage*0.6)
+                        });
+                    }
+                }
+            }
+
+            if(dist < player.size + e.size/2 + 5) {
+                player.hp -= 0.3;
+            }
+        }
+
+        // Topçu Komutanı - yavaşça yaklaşır, patlayıcı roket atar
+        if(e.type === 'rocketGeneral') {
+            let dx = player.x - (e.x + e.size/2);
+            let dy = player.y - (e.y + e.size/2);
+            let dist = Math.sqrt(dx*dx + dy*dy);
+
+            let moveEx = 0, moveEy = 0;
+            // Belli mesafeyi korumaya çalışır
+            if(dist > 180) {
+                moveEx = (dx/dist) * e.speed;
+                moveEy = (dy/dist) * e.speed;
+            } else if(dist < 120) {
+                moveEx = -(dx/dist) * e.speed;
+                moveEy = -(dy/dist) * e.speed;
+            }
+
+            let newEx = e.x + moveEx;
+            let newEy = e.y + moveEy;
+
+            // Canvas sınırları içinde tut
+            newEx = Math.max(10, Math.min(canvas.width - e.size - 10, newEx));
+            newEy = Math.max(50, Math.min(canvas.height - e.size - 10, newEy));
+
+            // Oda içi sütunlarla çarpışma kontrolü (X ve Y ayrı ayrı denenir, takılmayı önler)
+            let blockedX = roomObjects.some(obj =>
+                newEx < obj.x + obj.w && newEx + e.size > obj.x &&
+                e.y < obj.y + obj.h && e.y + e.size > obj.y
+            );
+            let blockedY = roomObjects.some(obj =>
+                e.x < obj.x + obj.w && e.x + e.size > obj.x &&
+                newEy < obj.y + obj.h && newEy + e.size > obj.y
+            );
+            if(!blockedX) e.x = newEx;
+            if(!blockedY) e.y = newEy;
+
+            e.atkCooldown++;
+            if(e.atkCooldown > 85) {
+                e.atkCooldown = 0;
+                let angle = Math.atan2(dy, dx);
+                bullets.push({
+                    x: e.x+e.size/2, y: e.y+e.size/2,
+                    vx: Math.cos(angle)*4, vy: Math.sin(angle)*4,
+                    fromPlayer: false, damage: 90,
+                    explosive: true, radius: 65, splashDamage: 50, bossRocket: true
+                });
+                screenShake = 3;
+            }
+
+            if(dist < player.size + e.size/2 + 5) {
+                player.hp -= 0.4;
+            }
+        }
+
+        // Hayalet Komutan - periyodik olarak ışınlanır, ışınlanınca daire patlaması yapar
+        if(e.type === 'teleportBoss') {
+            let dx = player.x - (e.x + e.size/2);
+            let dy = player.y - (e.y + e.size/2);
+            let dist = Math.sqrt(dx*dx + dy*dy);
+
+            // Normal nişan alarak ateş
+            e.atkCooldown++;
+            if(e.atkCooldown > 55) {
+                e.atkCooldown = 0;
+                let angle = Math.atan2(dy, dx);
+                for(let i=0;i<3;i++) {
+                    let sp = (i-1) * 0.15;
+                    bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(angle+sp)*5, vy:Math.sin(angle+sp)*5, fromPlayer:false, damage:16 });
+                }
+            }
+
+            // Işınlanma
+            e.teleTimer--;
+            if(e.teleTimer <= 0) {
+                explosion(e.x+e.size/2, e.y+e.size/2, '#9b59b6', 15);
+                e.x = 100 + Math.random() * 650;
+                e.y = 70 + Math.random() * 280;
+                e.teleTimer = 130;
+                screenShake = 6;
+                explosion(e.x+e.size/2, e.y+e.size/2, '#9b59b6', 15);
+                // Işınlandığı yerde 10'lu daire patlaması
+                for(let i=0;i<10;i++) {
+                    let a = i * (Math.PI*2/10);
+                    bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(a)*4, vy:Math.sin(a)*4, fromPlayer:false, damage:14 });
+                }
+            }
+
+            // Temas hasarı
+            if(dist < player.size + e.size/2 + 5) {
+                player.hp -= 0.4;
+            }
+        }
+
+        // Bataklık canavarı - yavaş hareket + zehirli mermi
+        if(e.type === 'swampMonster') {
+            let dx = player.x - (e.x+e.size/2);
+            let dy = player.y - (e.y+e.size/2);
+            let dist = Math.sqrt(dx*dx+dy*dy);
+            if(dist > e.size + 30) {
+                e.x += (dx/dist) * e.speed;
+                e.y += (dy/dist) * e.speed;
+                e.x = Math.max(15+e.size/2, Math.min(canvas.width-15-e.size/2, e.x));
+                e.y = Math.max(15+e.size/2, Math.min(canvas.height-15-e.size/2, e.y));
+            }
+            // Temas hasarı
+            if(dist < player.size + e.size/2 + 5) {
+                player.hp -= 0.4;
+                playerPoison = Math.min(playerPoison + 1, 5);
+            }
+            // Zehirli mermi
+            e.shootCooldown++;
+            if(e.shootCooldown > 100) {
+                e.shootCooldown = 0;
+                let angle = Math.atan2(player.y-(e.y+e.size/2), player.x-(e.x+e.size/2));
+                bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(angle)*4, vy:Math.sin(angle)*4, fromPlayer:false, damage:12, poison:true });
+            }
+        }
+
+        // Kör düşman - sese doğru geliyor
+        if(e.type === 'blindEnemy') {
+            let dx = player.x - (e.x + e.size/2);
+            let dy = player.y - (e.y + e.size/2);
+            let dist = Math.sqrt(dx*dx+dy*dy);
+            // Sadece yakınsa hareket et (ses duyuyor)
+            if(dist < e.hearRange) {
+                e.x += (dx/dist) * e.speed;
+                e.y += (dy/dist) * e.speed;
+                e.x = Math.max(15+e.size/2, Math.min(canvas.width-15-e.size/2, e.x));
+                e.y = Math.max(15+e.size/2, Math.min(canvas.height-15-e.size/2, e.y));
+            }
+            // Temas hasarı
+            if(dist < player.size + e.size/2 + 5) {
+                player.hp -= 0.8;
+                screenShake = 5;
+            }
+        }
+
+        // Yeşil boss ateş
+        if(e.type === 'greenBoss') {
+            let dx = player.x - (e.x + e.size/2);
+            let dy = player.y - (e.y + e.size/2);
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            if(dist > e.size + 20) {
+                e.x += (dx/dist) * e.speed;
+                e.y += (dy/dist) * e.speed;
+            }
+            if(!e.shootCooldown) e.shootCooldown = 0;
+            e.shootCooldown++;
+            if(e.shootCooldown > 70) {
+                e.shootCooldown = 0;
+                let angle = Math.atan2(player.y-(e.y+e.size/2), player.x-(e.x+e.size/2));
+                for(let i=-1; i<=1; i++) {
+                    bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(angle+i*0.2)*4, vy:Math.sin(angle+i*0.2)*4, fromPlayer:false, damage:20 });
+                }
+            }
+        }
+
+        // Hybrid boss - hareket + 5 mermi
+        if(e.type === 'hybridBoss') {
+            let dx = player.x - (e.x + e.size/2);
+            let dy = player.y - (e.y + e.size/2);
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            if(dist > e.size + 30) {
+                e.x += (dx/dist) * e.speed;
+                e.y += (dy/dist) * e.speed;
+            }
+            if(!e.shootCooldown) e.shootCooldown = 0;
+            e.shootCooldown++;
+            if(e.shootCooldown > 45) {
+                e.shootCooldown = 0;
+                let angle = Math.atan2(player.y-(e.y+e.size/2), player.x-(e.x+e.size/2));
+                for(let i=0; i<5; i++) {
+                    let sp = (i-2)*0.2;
+                    bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(angle+sp)*5, vy:Math.sin(angle+sp)*5, fromPlayer:false, damage:25 });
+                }
+            }
+        }
+
+        if(e.label === 'GENERAL I') {
+            // General I: 3'lü yayılma atışı (her 90 frame)
+            // Phase 2: Daire mermi + hızlanır
+            let cooldown = e.phase2 ? 55 : 90;
+            if(e.atkCooldown >= cooldown) {
+                e.atkCooldown = 0;
+                let angle = Math.atan2(player.y-(e.y+e.size/2), player.x-(e.x+e.size/2));
+
+                if(e.phase2 && Math.random() < 0.4) {
+                    // Daire mermi çemberi
+                    for(let i = 0; i < 12; i++) {
+                        let a = (i / 12) * Math.PI * 2;
+                        bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(a)*5, vy:Math.sin(a)*5, fromPlayer:false, damage:15 });
+                    }
+                } else {
+                    // 3'lü yayılma (phase 2'de 5'li)
+                    let count = e.phase2 ? 5 : 3;
+                    for(let i = 0; i < count; i++) {
+                        let spread = (i - (count-1)/2) * 0.2;
+                        bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(angle+spread)*6, vy:Math.sin(angle+spread)*6, fromPlayer:false, damage:18 });
+                    }
+                }
+            }
+
+        } else if(e.type === 'chiefGeneral') {
+            if(!e.atkType) e.atkType = 0;
+            if(!e.potionCooldown) e.potionCooldown = 0;
+            if(!e.laserCharging) e.laserCharging = false;
+            if(!e.laserTimer) e.laserTimer = 0;
+
+            // PHASE 2 kontrolü (%40 HP)
+            if(e.hp < e.maxHp * 0.4 && !e.phase2) {
+                e.phase2 = true;
+                explosion(e.x+e.size/2, e.y+e.size/2, '#6c3483', 40);
+                showDialogue("BAŞGENERAL: ARTIK ŞAKA YOK! TÜM GÜCÜMÜ KULLANACAĞIM!", 3500);
+            }
+
+            // İksir cooldown
+            e.potionCooldown++;
+            if(e.potionCooldown >= 480) { // 8 saniye
+                e.potionCooldown = 0;
+                let potions = ['freeze','slow','reverse','damage'];
+                if(e.phase2) potions.push('freeze','slow'); // phase 2'de daha sık
+                let chosen = potions[Math.floor(Math.random()*potions.length)];
+                if(chosen === 'freeze' && !player.frozenByChief) {
+                    player.frozenByChief = true; player.frozenTimer = 180;
+                    showDialogue("❄️ DONMA İKSİRİ! 3 SANİYE HAREKET EDEMEZ!", 2000);
+                } else if(chosen === 'slow' && !player.slowedByChief) {
+                    player.slowedByChief = true; player.slowTimer = 240;
+                    showDialogue("🐢 YAVAŞLATMA İKSİRİ!", 2000);
+                } else if(chosen === 'reverse' && !player.reversedByChief) {
+                    player.reversedByChief = true; player.reverseTimer = 200;
+                    showDialogue("🔄 KONTROLLER TERS DÖNDÜ!", 2000);
+                } else if(chosen === 'damage') {
+                    player.hp = Math.max(1, player.hp - 30);
+                    explosion(player.x, player.y, '#8e44ad', 10);
+                    showDialogue("💜 CAN İKSİRİ! -30 HP!", 1500);
+                }
+            }
+
+            // PHASE 1 ATAKLARI
+            if(!e.phase2) {
+                let cooldown = 75;
+                if(e.atkCooldown >= cooldown) {
+                    e.atkCooldown = 0;
+                    let angle = Math.atan2(player.y-(e.y+e.size/2), player.x-(e.x+e.size/2));
+                    e.atkType = (e.atkType + 1) % 3;
+
+                    if(e.atkType === 0) {
+                        // Atak 1: 8'li yayılma
+                        for(let i=0; i<8; i++) {
+                            let spread = (i-3.5)*0.18;
+                            bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(angle+spread)*7, vy:Math.sin(angle+spread)*7, fromPlayer:false, damage:22 });
+                        }
+                    } else if(e.atkType === 1) {
+                        // Atak 2: Lazer şarjı
+                        e.laserCharging = true;
+                        e.laserTimer = 50;
+                        e.laserAngle = angle;
+                    } else if(e.atkType === 2) {
+                        // Atak 3: 14'lü daire
+                        for(let i=0; i<14; i++) {
+                            let a = (i/14)*Math.PI*2;
+                            bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(a)*6, vy:Math.sin(a)*6, fromPlayer:false, damage:18 });
+                        }
+                    }
+                }
+            } else {
+                // PHASE 2 ATAKLARI - farklı ve daha güçlü
+                let cooldown = 45;
+                if(e.atkCooldown >= cooldown) {
+                    e.atkCooldown = 0;
+                    let angle = Math.atan2(player.y-(e.y+e.size/2), player.x-(e.x+e.size/2));
+                    e.atkType = (e.atkType + 1) % 4;
+
+                    if(e.atkType === 0) {
+                        // Atak 1: 16'lı yayılma
+                        for(let i=0; i<16; i++) {
+                            let spread = (i-7.5)*0.13;
+                            bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(angle+spread)*9, vy:Math.sin(angle+spread)*9, fromPlayer:false, damage:28 });
+                        }
+                    } else if(e.atkType === 1) {
+                        // Atak 2: Çift lazer
+                        e.laserCharging = true;
+                        e.laserTimer = 35;
+                        e.laserAngle = angle;
+                    } else if(e.atkType === 2) {
+                        // Atak 3: 24'lü daire
+                        for(let i=0; i<24; i++) {
+                            let a = (i/24)*Math.PI*2;
+                            bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(a)*8, vy:Math.sin(a)*8, fromPlayer:false, damage:22 });
+                        }
+                    } else if(e.atkType === 3) {
+                        // Atak 4: Dönen spiral
+                        for(let i=0; i<3; i++) {
+                            let spiralAngle = angle + (i/3)*Math.PI*2;
+                            for(let j=0; j<5; j++) {
+                                let a = spiralAngle + j*0.3;
+                                bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(a)*(5+j), vy:Math.sin(a)*(5+j), fromPlayer:false, damage:20 });
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Lazer ateşi
+            if(e.laserCharging) {
+                e.laserTimer--;
+                e.laserAngle = Math.atan2(player.y-(e.y+e.size/2), player.x-(e.x+e.size/2));
+                if(e.laserTimer <= 0) {
+                    e.laserCharging = false;
+                    let count = e.phase2 ? 3 : 1;
+                    for(let i=0; i<count; i++) {
+                        let sp = (i-(count-1)/2)*0.12;
+                        bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(e.laserAngle+sp)*15, vy:Math.sin(e.laserAngle+sp)*15, fromPlayer:false, damage:55 });
+                    }
+                    explosion(e.x+e.size/2, e.y+e.size/2, '#6c3483', 20);
+                }
+            }
+
+        } else if(e.type === 'hybrid2') {
+            // Hareket - oyuncuya doğru yavaşça
+            let hdx = player.x - (e.x+e.size/2);
+            let hdy = player.y - (e.y+e.size/2);
+            let hdist = Math.sqrt(hdx*hdx+hdy*hdy);
+            let targetDist = e.phase2 ? 99999 : 200; // Phase 2'de durur
+            if(hdist > targetDist) {
+                e.x += (hdx/hdist) * e.speed;
+                e.y += (hdy/hdist) * e.speed;
+                e.x = Math.max(20+e.size/2, Math.min(canvas.width-20-e.size/2, e.x));
+                e.y = Math.max(20+e.size/2, Math.min(canvas.height-20-e.size/2, e.y));
+            }
+            if(!e.atkCooldown) e.atkCooldown = 0;
+            if(!e.atkType) e.atkType = 0;
+            if(!e.laserCharging) e.laserCharging = false;
+            if(!e.laserTimer) e.laserTimer = 0;
+
+            // Phase 2: %45 HP
+            if(e.hp < e.maxHp * 0.45 && !e.phase2) {
+                e.phase2 = true;
+                explosion(e.x+e.size/2, e.y+e.size/2, '#00bfff', 50);
+                showDialogue("HYBRİD 2.0: ARTIK OYUN BİTTİ!", 3000);
+            }
+
+            e.atkCooldown++;
+            let h2Cooldown = e.phase2 ? 90 : 100;
+
+            if(e.atkCooldown >= h2Cooldown) {
+                e.atkCooldown = 0;
+                let angle = Math.atan2(player.y-(e.y+e.size/2), player.x-(e.x+e.size/2));
+                e.atkType = (e.atkType + 1) % 5;
+                if(e.phase2 && e.atkType === 0) e.atkType = 1;
+
+                if(!e.phase2) {
+                    // PHASE 1 - 5 farklı atak
+                    if(e.atkType === 0) {
+                        // Atak 1: 6'lı yayılma
+                        for(let i=0;i<6;i++) {
+                            let sp=(i-2.5)*0.2;
+                            bullets.push({x:e.x+e.size/2,y:e.y+e.size/2,vx:Math.cos(angle+sp)*3,vy:Math.sin(angle+sp)*3,fromPlayer:false,damage:22});
+                        }
+                    } else if(e.atkType === 1) {
+                        // Atak 2: Lazer şarjı
+                        e.laserCharging=true; e.laserTimer=45; e.laserAngle=angle;
+                    } else if(e.atkType === 2) {
+                        // Atak 3: 16'lı daire
+                        for(let i=0;i<16;i++) {
+                            let a=(i/16)*Math.PI*2;
+                            bullets.push({x:e.x+e.size/2,y:e.y+e.size/2,vx:Math.cos(a)*5,vy:Math.sin(a)*5,fromPlayer:false,damage:18});
+                        }
+                    } else if(e.atkType === 3) {
+                        // Atak 4: Çift yönlü - hem oyuncuya hem arkaya
+                        for(let i=0;i<4;i++) {
+                            let sp=(i-1.5)*0.2;
+                            bullets.push({x:e.x+e.size/2,y:e.y+e.size/2,vx:Math.cos(angle+sp)*7,vy:Math.sin(angle+sp)*7,fromPlayer:false,damage:25});
+                            bullets.push({x:e.x+e.size/2,y:e.y+e.size/2,vx:-Math.cos(angle+sp)*5,vy:-Math.sin(angle+sp)*5,fromPlayer:false,damage:15});
+                        }
+                    } else if(e.atkType === 4) {
+                        // Atak 5: Spiral - 3 kollu
+                        for(let arm=0;arm<3;arm++) {
+                            for(let j=0;j<4;j++) {
+                                let a=angle+(arm/3)*Math.PI*2+j*0.25;
+                                bullets.push({x:e.x+e.size/2,y:e.y+e.size/2,vx:Math.cos(a)*(4+j),vy:Math.sin(a)*(4+j),fromPlayer:false,damage:16});
+                            }
+                        }
+                    }
+                } else {
+                    // PHASE 2 - 4 farklı güçlü atak (yavaş 10'lu yayılma kaldırıldı)
+                    if(e.atkType === 1) {
+                        // Atak 2: Çift lazer
+                        e.laserCharging=true; e.laserTimer=35; e.laserAngle=angle; e.doubleLaser=true;
+                    } else if(e.atkType === 2) {
+                        // Atak 3: 24'lü daire
+                        for(let i=0;i<24;i++) {
+                            let a=(i/24)*Math.PI*2;
+                            bullets.push({x:e.x+e.size/2,y:e.y+e.size/2,vx:Math.cos(a)*7,vy:Math.sin(a)*7,fromPlayer:false,damage:22});
+                        }
+                    } else if(e.atkType === 3) {
+                        // Atak 4: Çift yönlü + daire
+                        for(let i=0;i<6;i++) {
+                            let sp=(i-2.5)*0.18;
+                            bullets.push({x:e.x+e.size/2,y:e.y+e.size/2,vx:Math.cos(angle+sp)*9,vy:Math.sin(angle+sp)*9,fromPlayer:false,damage:32});
+                        }
+                        for(let i=0;i<8;i++) {
+                            let a=(i/8)*Math.PI*2;
+                            bullets.push({x:e.x+e.size/2,y:e.y+e.size/2,vx:Math.cos(a)*4,vy:Math.sin(a)*4,fromPlayer:false,damage:15});
+                        }
+                    } else if(e.atkType === 4) {
+                        // Atak 5: Mega spiral - 5 kollu
+                        for(let arm=0;arm<5;arm++) {
+                            for(let j=0;j<5;j++) {
+                                let a=angle+(arm/5)*Math.PI*2+j*0.2;
+                                bullets.push({x:e.x+e.size/2,y:e.y+e.size/2,vx:Math.cos(a)*(5+j*1.2),vy:Math.sin(a)*(5+j*1.2),fromPlayer:false,damage:20});
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Lazer ateşi
+            if(e.laserCharging) {
+                e.laserTimer--;
+                e.laserAngle = Math.atan2(player.y-(e.y+e.size/2), player.x-(e.x+e.size/2));
+                if(e.laserTimer <= 0) {
+                    e.laserCharging = false;
+                    if(e.doubleLaser) {
+                        e.doubleLaser = false;
+                        for(let i=-1;i<=1;i+=2) {
+                            bullets.push({x:e.x+e.size/2,y:e.y+e.size/2,vx:Math.cos(e.laserAngle+i*0.15)*15,vy:Math.sin(e.laserAngle+i*0.15)*15,fromPlayer:false,damage:65});
+                        }
+                    } else {
+                        bullets.push({x:e.x+e.size/2,y:e.y+e.size/2,vx:Math.cos(e.laserAngle)*14,vy:Math.sin(e.laserAngle)*14,fromPlayer:false,damage:55});
+                    }
+                    explosion(e.x+e.size/2, e.y+e.size/2, '#00bfff', 20);
+                }
+            }
+
+        } else if(e.type === 'reaper') {
+            if(!e.atkCooldown) e.atkCooldown = 0;
+            if(!e.atkType) e.atkType = 0;
+            if(!e.laserCharging) e.laserCharging = false;
+            if(!e.laserTimer) e.laserTimer = 0;
+
+            // Phase 2 kontrolü - %50 HP
+            if(e.hp < e.maxHp * 0.5 && !e.phase2) {
+                e.phase2 = true;
+                explosion(e.x+e.size/2, e.y+e.size/2, '#8e44ad', 40);
+                showDialogue(e.label + ": GERÇEK GÜCÜMÜ GÖRECEKSİN!", 3000);
+            }
+
+            e.atkCooldown++;
+            let reaperCooldown = e.phase2 ? 80 : 120;
+
+            if(e.atkCooldown >= reaperCooldown) {
+                e.atkCooldown = 0;
+                let angle = Math.atan2(player.y-(e.y+e.size/2), player.x-(e.x+e.size/2));
+                e.atkType = (e.atkType + 1) % (e.phase2 ? 4 : 3);
+
+                if(e.atkType === 0) {
+                    // Atak 1: Orak atışı - geniş yay (10 mermi)
+                    let count = e.phase2 ? 14 : 10;
+                    for(let i = 0; i < count; i++) {
+                        let spread = (i-(count-1)/2) * 0.2;
+                        bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(angle+spread)*5, vy:Math.sin(angle+spread)*5, fromPlayer:false, damage:28 });
+                    }
+                } else if(e.atkType === 1) {
+                    // Atak 2: Lazer şarjı
+                    e.laserCharging = true;
+                    e.laserTimer = 55;
+                    e.laserAngle = angle;
+                } else if(e.atkType === 2) {
+                    // Atak 3: Tam daire
+                    let count = e.phase2 ? 22 : 16;
+                    for(let i = 0; i < count; i++) {
+                        let a = (i/count) * Math.PI * 2;
+                        bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(a)*6, vy:Math.sin(a)*6, fromPlayer:false, damage:22 });
+                    }
+                } else if(e.atkType === 3 && e.phase2) {
+                    // Atak 4 (sadece phase 2): Çift lazer aynı anda
+                    e.laserCharging = true;
+                    e.laserTimer = 40;
+                    e.laserAngle = angle;
+                    e.doubleLaser = true;
+                }
+            }
+
+            // Lazer ateşi
+            if(e.laserCharging) {
+                e.laserTimer--;
+                e.laserAngle = Math.atan2(player.y-(e.y+e.size/2), player.x-(e.x+e.size/2));
+                if(e.laserTimer <= 0) {
+                    e.laserCharging = false;
+                    if(e.doubleLaser) {
+                        e.doubleLaser = false;
+                        for(let i = -1; i <= 1; i += 2) {
+                            bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(e.laserAngle+i*0.2)*13, vy:Math.sin(e.laserAngle+i*0.2)*13, fromPlayer:false, damage:60 });
+                        }
+                    } else {
+                        bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(e.laserAngle)*13, vy:Math.sin(e.laserAngle)*13, fromPlayer:false, damage:55 });
+                    }
+                    explosion(e.x+e.size/2, e.y+e.size/2, '#8e44ad', 15);
+                }
+            }
+
+        } else if(e.label === 'GENERAL II') {
+            // General II: Lazer + güçlü tek atış
+            if(!e.laserCharging) e.laserCharging = false;
+            if(!e.laserTimer) e.laserTimer = 0;
+
+            let cooldown = e.phase2 ? 50 : 75; // Daha sık ateş
+            if(e.atkCooldown >= cooldown) {
+                e.atkCooldown = 0;
+                if(!e.laserCharging) {
+                    e.laserCharging = true;
+                    e.laserTimer = 40; // 40 frame şarj
+                }
+            }
+
+            if(e.laserCharging) {
+                e.laserTimer--;
+                // Lazer çizgisi çizilecek draw'da
+                e.laserAngle = Math.atan2(player.y-(e.y+e.size/2), player.x-(e.x+e.size/2));
+                if(e.laserTimer <= 0) {
+                    e.laserCharging = false;
+                    // Ateş et - phase 2'de çift atış
+                    let count = e.phase2 ? 2 : 1;
+                    for(let i = 0; i < count; i++) {
+                        let spread = (i - (count-1)/2) * 0.15;
+                        bullets.push({ x:e.x+e.size/2, y:e.y+e.size/2, vx:Math.cos(e.laserAngle+spread)*16, vy:Math.sin(e.laserAngle+spread)*16, fromPlayer:false, damage:45 });
+                    }
+                    explosion(e.x+e.size/2, e.y+e.size/2, '#2980b9', 8);
+                }
+            }
+        }
+
+        // Mermi-oyuncu çarpışması
+    });
+
+    // Mermi-oyuncu çarpışması
+    bullets = bullets.filter(b => {
+        if(b.fromPlayer) return true;
+        let hbSize = player.bigHitbox ? (player.size + 8) : player.size;
+        let d = Math.hypot(b.x-player.x, b.y-player.y);
+        if(d < hbSize + 5) {
+            if(b.isFakeClone) {
+                explosion(player.x, player.y, '#555', 3);
+                return false;
+            }
+            player.hp -= b.damage || 20;
+            screenShake = 8;
+            if(b.poison) {
+                playerPoison = Math.min(playerPoison + 2, 5);
+                explosion(player.x, player.y, '#2ecc71', 6);
+                showDialogue("☠️ ZEHİRLENDİN! (+" + playerPoison + " zehir)", 1000);
+            } else if(b.explosive) {
+                explosion(player.x, player.y, '#e67e22', 18);
+                spawnBlastRing(player.x, player.y, b.radius || 65, '#e67e22');
+                screenShake = 12;
+            } else {
+                explosion(player.x, player.y, '#e74c3c', 6);
+            }
+            return false;
+        }
+        return true;
+    });
+
+    // Ölü düşmanlar
+    enemies = enemies.filter(e => {
+        if(e.hp <= 0) {
+            explosion(e.x+e.size/2, e.y+e.size/2, '#e74c3c', 20);
+            // General I ölünce pompalı düşür
+            if(e.label === 'GENERAL I') {
+                droppedItems.push({ x: e.x+e.size/2, y: e.y+e.size/2, weapon: 'shotgun', size: 22 });
+                showDialogue("💥 POMPALININ DÜŞTÜ! Almak için üzerine bas!", 3000);
+            }
+            // Başgeneral ölünce can iksiri düşür
+            if(e.type === 'chiefGeneral') {
+                droppedItems.push({ x: e.x+e.size/2, y: e.y+e.size/2, item: 'healthPotion', size: 22 });
+                showDialogue("💊 CAN İKSİRİ DÜŞTÜ! Almak için üzerine bas!", 3000);
+            }
+            // Topçu Komutanı ölünce roketatar düşür
+            if(e.type === 'rocketGeneral') {
+                droppedItems.push({ x: e.x+e.size/2, y: e.y+e.size/2, weapon: 'rocket', size: 22 });
+                showDialogue("🚀 ROKETATAR DÜŞTÜ! Almak için üzerine bas!", 3000);
+            }
+            return false;
+        }
+        return true;
+    });
+
+    // Yere düşen eşyaları topla
+    droppedItems = droppedItems.filter(item => {
+        let dist = Math.hypot(player.x - item.x, player.y - item.y);
+        if(dist < player.size + item.size) {
+            if(item.item === 'healthPotion') {
+                healthPotion = true;
+                healthPotionTimer = 0;
+                showDialogue("💊 CAN İKSİRİ ALINDI! Her 10 saniyede +20 HP!", 2500);
+                updateInventoryUI();
+            } else if(item.item === 'key') {
+                player.hasKey = true;
+                showDialogue("🔑 ANAHTARI ALDIN! Kapıya koş!", 2500);
+            } else if(item.item === 'mazeKey') {
+                player.hasMazeKey = true;
+                showDialogue("🔑 LABİRENT ANAHTARINI BULDUN! Kasaya götür!", 2500);
+            } else if(item.weapon) {
+                if(!inventory.includes(item.weapon)) {
+                    inventory.push(item.weapon);
+                }
+                // shotgun alınca shotgun_circle de ekle
+                if(item.weapon === 'shotgun' && !inventory.includes('shotgun_circle')) {
+                    inventory.push('shotgun_circle');
+                }
+                showDialogue("🔫 " + weaponStats[item.weapon].name + " KAZANILDI! TAB ile değiştir, E ile alt mod.", 2500);
+                updateInventoryUI();
+            }
+            return false;
+        }
+        return true;
+    });
+
+    // Hybrid2 öldüğünde kapı açılsın
+    if(currentRoom === 'hybrid2Room' && enemies.length === 0 && !doors.length) {
+        showDialogue("HYBRİD 2.0 YENİLDİ! KAÇIŞ YOLU AÇILDI!", 3000);
+        setTimeout(() => {
+            if(currentRoom !== 'hybrid2Room' || doors.length) return;
+            doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'finalWave', color: '#f1c40f' });
+        }, 3000);
+    }
+
+    // Son Dalga bitince geçiş
+    if(currentRoom === 'finalWave' && enemies.length === 0 && !doors.length) {
+        showDialogue("MUHAFIZLAR YENİLDİ! İLERLE...", 3000);
+        setTimeout(() => {
+            if(currentRoom !== 'finalWave' || doors.length) return;
+            doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'teleportBoss', color: '#9b59b6' });
+        }, 3000);
+    }
+
+    // Hayalet Komutan bitince geçiş
+    if(currentRoom === 'teleportBoss' && enemies.length === 0 && !doors.length) {
+        showDialogue("HAYALET KOMUTAN YENİLDİ! İLERLE...", 3000);
+        setTimeout(() => {
+            if(currentRoom !== 'teleportBoss' || doors.length) return;
+            doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'rocketBoss', color: '#c0392b' });
+        }, 3000);
+    }
+
+    // Topçu Komutanı bitince iki yol açılsın (biri kilitli, biri laboratuvara)
+    if(currentRoom === 'rocketBoss' && enemies.length === 0 && !doors.length) {
+        showDialogue("TOPÇU KOMUTANI YENİLDİ! İKİ YOL AÇILDI...", 3000);
+        setTimeout(() => {
+            if(currentRoom !== 'rocketBoss' || doors.length) return;
+            doors.push({ x: 375, y: 0, w: 150, h: 30, target: null, color: '#555', locked: true, label: 'KİLİTLİ' });
+            doors.push({ x: 0, y: 250, w: 30, h: 150, target: 'laboratory', color: '#1abc9c', label: 'LABORATUVAR' });
+        }, 3000);
+    }
+
+    // Mutant Zombi bitince doktor tekrar bayıltır (rüya sahnesi)
+    if(currentRoom === 'mutantZombie' && window._mutantSpawned && enemies.length === 0 && !doors.length && !window._dreamTriggered) {
+        window._dreamTriggered = true;
+        showDialogue("😈 DOKTOR: Hayır olamaz... O zaman farklı bir yöntem deneyeceğim.", 3000);
+        setTimeout(() => {
+            if(currentRoom !== 'mutantZombie') return;
+            document.getElementById('faintOverlay').style.opacity = '1';
+        }, 3200);
+        setTimeout(() => {
+            if(currentRoom !== 'mutantZombie') return;
+            setupRoom('dreamFight');
+            document.getElementById('faintOverlay').style.opacity = '0';
+        }, 4700);
+    }
+
+    // Klon yenilince THE MURDERER'ın hayaleti gelir
+    if(currentRoom === 'cloneIntro' && window._cloneSpawned && enemies.length === 0 && !doors.length) {
+        showDialogue("👻 Karanlık bir güç uyanıyor...", 3000);
+        setTimeout(() => {
+            if(currentRoom !== 'cloneIntro' || doors.length) return;
+            doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'murdererGhostRoom', color: '#4b0082' });
+        }, 3000);
+    }
+
+    // THE MURDERER'ın hayaleti yenilince THE KING gelir
+    if(currentRoom === 'murdererGhostRoom' && window._ghostSpawned && enemies.length === 0 && !doors.length) {
+        showDialogue("👑 Son bir güç daha var...", 3000);
+        setTimeout(() => {
+            if(currentRoom !== 'murdererGhostRoom' || doors.length) return;
+            doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'theKingRoom', color: '#f1c40f' });
+        }, 3000);
+    }
+
+    // THE KING yenilince hapishane muhafızları çıkar
+    if(currentRoom === 'theKingRoom' && window._kingSpawned && enemies.length === 0 && !doors.length) {
+        showDialogue("👑 THE KING YENİLDİ! Hapishaneye giden yol açıldı...", 3000);
+        setTimeout(() => {
+            if(currentRoom !== 'theKingRoom' || doors.length) return;
+            doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'guardsRoom', color: '#7f8c8d' });
+        }, 3000);
+    }
+
+    // Bekçiler yenilince hapishaneye varılır
+    if(currentRoom === 'guardsRoom' && enemies.length === 0 && !doors.length) {
+        showDialogue("🛡️ BEKÇİLER YENİLDİ! HAPİSHANEYE GİDEN YOL AÇIK!", 3000);
+        setTimeout(() => {
+            if(currentRoom !== 'guardsRoom' || doors.length) return;
+            doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'prisonRoom', color: '#555' });
+        }, 3000);
+    }
+
+    // Bataklık - düşmanlar bitince geçiş
+    if(currentRoom === 'swamp' && enemies.length === 0 && !doors.length) {
+        window._swampMode = false;
+        playerPoison = 0;
+        showDialogue("BATAKLIK AŞILDI! ZEHİR ETKİSİ GEÇTİ!", 2500);
+        setTimeout(() => {
+            if(currentRoom !== 'swamp' || doors.length) return;
+            doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'darkTunnel', color: '#555' });
+        }, 2500);
+    }
+
+    // Dark tunnel - düşmanlar bitince geçiş
+    if(currentRoom === 'darkTunnel' && enemies.length === 0 && !doors.length) {
+        window._darkMode = false;
+        showDialogue("IŞIKLAR GERİ GELDİ! İLERLE...", 2500);
+        setTimeout(() => {
+            if(currentRoom !== 'darkTunnel' || doors.length) return;
+            doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'hybrid2Room', color: '#00bfff' });
+        }, 2500);
+    }
+
+    // Corridor2 - 2 reaper öldüğünde kapı açılsın
+    if(currentRoom === 'corridor2' && enemies.length === 0 && !doors.length) {
+        showDialogue("KOMUTANLAR YENİLDİ! İLERLE...", 3000);
+        setTimeout(() => {
+            if(currentRoom !== 'corridor2' || doors.length) return;
+            doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'swamp', color: '#2ecc71' });
+        }, 3000);
+    }
+
+    // Gauntlet - sonraki dalga
+    if(currentRoom === 'bossGauntlet' && enemies.length === 0 && gameRunning && window._gauntletWave !== undefined) {
+        if(window._gauntletWave < gauntletWaves.length) {
+            setTimeout(() => startGauntletWave(), 1500);
+        }
+    }
+
+    // General odası tamamlandı mı?
+    if(currentRoom === 'generalRoom' && enemies.length === 0 && !doors.length) {
+        showDialogue("GENERALLAR YENİLDİ! YUKARI ÇIK!", 3000);
+        doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'chiefRoom', color: '#8e44ad' });
+    }
+    // Başgeneral odası tamamlandı mı?
+    if(currentRoom === 'chiefRoom' && enemies.length === 0 && droppedItems.length === 0 && !doors.length) {
+        showDialogue("BAŞGENERAL YENİLDİ! İLERLE...", 3000);
+        doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'bossGauntlet', color: '#c0392b' });
+    }
+
+    // Partiküller
+    particles.forEach(p => p.update());
+    particles = particles.filter(p => p.life > 0);
+    blastRings.forEach(r => { r.life--; r.radius = r.maxRadius * (1 - r.life/r.maxLife); });
+    blastRings = blastRings.filter(r => r.life > 0);
+
+    // Yanmış zeminler - üzerinde durursak 5'er hasar
+    burnZones.forEach(z => {
+        z.life--;
+        z.tickTimer++;
+        if(z.tickTimer >= 30) {
+            z.tickTimer = 0;
+            let d = Math.hypot(player.x - z.x, player.y - z.y);
+            if(d < z.radius) {
+                player.hp -= 5;
+                explosion(player.x, player.y, '#ff6600', 3);
+                screenShake = 3;
+            }
+        }
+    });
+    burnZones = burnZones.filter(z => z.life > 0);
+
+    // Screen shake
+    if(screenShake > 0) screenShake *= 0.85;
+
+    // Zehir efekti
+    if(playerPoison > 0) {
+        poisonTimer++;
+        if(poisonTimer >= 60) { // saniyede bir
+            poisonTimer = 0;
+            player.hp -= playerPoison * 3;
+            if(player.hp > 0) explosion(player.x, player.y, '#2ecc71', 4);
+        }
+    }
+
+    // Can iksiri - pasif heal (10sn = 600 frame)
+    if(healthPotion && player.hp < player.maxHp) {
+        healthPotionTimer++;
+        if(healthPotionTimer >= 600) {
+            healthPotionTimer = 0;
+            player.hp = Math.min(player.maxHp, player.hp + 20);
+            explosion(player.x, player.y, '#e74c3c', 6);
+        }
+    }
+
+
+
+    // UI güncelle
+    document.getElementById('hpDisp').innerText = Math.max(0, Math.ceil(player.hp));
+    document.getElementById('bandajDisp').innerText = player.bandaj;
+    let bc = document.getElementById('bandajCount');
+    if(bc) bc.innerText = player.bandaj;
+
+    // Oyuncu öldü - checkpoint'ten devam
+    if(player.hp <= 0) {
+        player.hp = player.maxHp;
+        player.bandaj = 3;
+        player.frozenByChief = false;
+        player.slowedByChief = false;
+        player.reversedByChief = false;
+        player.healReversed = false;
+        player.darkPotion = false;
+        player.bigHitbox = false;
+        player.weaponSuppressed = false;
+        window._darkMode = false;
+        playerPoison = 0; poisonTimer = 0;
+        // Checkpoint'ten sonra alınan silahları kaldır
+        inventory = checkpoint.inventory ? [...checkpoint.inventory] : ['gun'];
+        activeWeaponIdx = 0;
+        player.x = checkpoint.x;
+        player.y = checkpoint.y;
+        bullets = [];
+        screenShake = 15;
+        explosion(player.x, player.y, '#e74c3c', 20);
+        // Odayı (aynı oda olsa bile) tamamen sıfırla - tüm düşmanlar tam canla gelsin
+        setupRoom(checkpoint.room);
+        showDialogue("☠️ ÖLDÜN! CHECKPOINT'TEN DEVAM EDİYORSUN...", 2500);
+    }
+}
+
+// ============================================================
+// ÇİZİM
+// ============================================================
+function drawRoom() {
+    // Zemin
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Zemin deseni
+    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+    ctx.lineWidth = 1;
+    for(let x = 0; x < canvas.width; x += 60) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+    }
+    for(let y = 0; y < canvas.height; y += 60) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    }
+
+    // Duvarlar (kenarlıklar)
+    ctx.fillStyle = '#333';
+    ctx.fillRect(0, 0, canvas.width, 15);        // üst
+    ctx.fillRect(0, canvas.height-15, canvas.width, 15); // alt
+    ctx.fillRect(0, 0, 15, canvas.height);        // sol
+    ctx.fillRect(canvas.width-15, 0, 15, canvas.height); // sağ
+    ctx.strokeStyle = '#666';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(15, 15, canvas.width-30, canvas.height-30);
+
+    // Kapılar
+    for(let door of doors) {
+        ctx.fillStyle = door.color || '#f1c40f';
+        ctx.shadowBlur = 15; ctx.shadowColor = door.color || '#f1c40f';
+        ctx.fillRect(door.x, door.y, door.w, door.h);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.font = 'bold 12px Arial';
+        ctx.textAlign = 'center';
+        let arrow = door.locked ? '🔒' : (door.w < door.h ? '◀' : '▲');
+        let txt = arrow + ' ' + (door.label || 'GEÇİŞ');
+        if(door.w < door.h) {
+            ctx.save();
+            ctx.translate(door.x + door.w/2, door.y + door.h/2);
+            ctx.rotate(-Math.PI/2);
+            ctx.fillText(txt, 0, 4);
+            ctx.restore();
+        } else {
+            ctx.fillText(txt, door.x + door.w/2, door.y + door.h/2 + 5);
+        }
+        ctx.textAlign = 'left';
+    }
+
+    // Nesneler
+    for(let obj of roomObjects) {
+        ctx.fillStyle = obj.color || '#333';
+        ctx.shadowBlur = 5; ctx.shadowColor = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#555';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(obj.x, obj.y, obj.w, obj.h);
+        if(obj.label) {
+            ctx.fillStyle = '#aaa';
+            ctx.font = '11px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(obj.label, obj.x + obj.w/2, obj.y - 5);
+            ctx.textAlign = 'left';
+        }
+    }
+}
+
+function draw() {
+    ctx.save();
+    if(screenShake > 0.5) {
+        ctx.translate(Math.random()*screenShake - screenShake/2, Math.random()*screenShake - screenShake/2);
+    }
+
+    drawRoom();
+
+    // Düşmanlar
+    for(let e of enemies) {
+        // Can barı
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(e.x, e.y - 15, e.size, 8);
+        ctx.fillStyle = e.hp/e.maxHp < 0.3 ? '#e74c3c' : '#2ecc71';
+        ctx.fillRect(e.x, e.y - 15, e.size * (e.hp/e.maxHp), 8);
+
+        // Gövde - phase 2'de yanıp söner
+        let eColor = e.type === 'reaper' ? (e.phase2 ? '#6c0099' : '#1a0030') : (e.color || '#8e44ad');
+        if(e.phase2 && Math.floor(Date.now()/200) % 2 === 0) eColor = '#fff';
+        ctx.fillStyle = eColor;
+        ctx.shadowBlur = 15; ctx.shadowColor = e.color || '#8e44ad';
+        ctx.fillRect(e.x, e.y, e.size, e.size);
+        ctx.shadowBlur = 0;
+
+        // Zırh deseni
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(e.x+4, e.y+4, e.size-8, e.size-8);
+
+        // Bekçi kalkanı
+        if(e.type === 'bekci' && e.shielded) {
+            ctx.strokeStyle = 'rgba(52,152,219,0.8)';
+            ctx.fillStyle = 'rgba(52,152,219,0.15)';
+            ctx.lineWidth = 3;
+            ctx.shadowBlur = 12; ctx.shadowColor = '#3498db';
+            ctx.beginPath();
+            ctx.arc(e.x+e.size/2, e.y+e.size/2, e.size/2 + 14, 0, Math.PI*2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+
+        // İsim
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 12px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(e.label || e.type.toUpperCase(), e.x + e.size/2, e.y - 20);
+        ctx.fillStyle = '#aaa';
+        ctx.font = '11px Arial';
+        ctx.fillText(Math.ceil(e.hp) + ' / ' + e.maxHp, e.x + e.size/2, e.y - 7);
+        ctx.textAlign = 'left';
+    }
+
+    // Yere düşen silahlar
+    for(let item of droppedItems) {
+        ctx.save();
+        // Parlama efekti
+        let glow = Math.sin(Date.now()*0.005)*0.4+0.6;
+        ctx.shadowBlur = 15 * glow;
+        ctx.shadowColor = '#e67e22';
+        ctx.fillStyle = '#e67e22';
+        ctx.beginPath();
+        ctx.arc(item.x, item.y, item.size/2, 0, Math.PI*2);
+        ctx.fill();
+        let icon = item.item === 'healthPotion' ? '💊' : ((item.item === 'key' || item.item === 'mazeKey') ? '🔑' : '🔫');
+        let label2 = item.item === 'healthPotion' ? 'Can İksiri' : (item.item === 'key' ? 'Anahtar' : (item.item === 'mazeKey' ? 'Labirent Anahtarı' : weaponStats[item.weapon]?.name || ''));
+        ctx.fillStyle = item.item === 'healthPotion' ? '#e74c3c' : ((item.item === 'key' || item.item === 'mazeKey') ? '#f1c40f' : '#e67e22');
+        ctx.shadowColor = ctx.fillStyle;
+        ctx.beginPath(); ctx.arc(item.x, item.y, item.size/2, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 14px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(icon, item.x, item.y+5);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#f1c40f';
+        ctx.font = '11px Arial';
+        ctx.fillText(label2, item.x, item.y - item.size/2 - 5);
+        ctx.textAlign = 'left';
+        ctx.restore();
+    }
+
+    // General II lazer çizgisi
+    for(let e of enemies) {
+        if((e.laserCharging) && e.laserAngle !== undefined) {
+            let progress = 1 - (e.laserTimer / 40);
+            ctx.save();
+            ctx.strokeStyle = `rgba(0, 150, 255, ${progress * 0.8})`;
+            ctx.lineWidth = 3 * progress;
+            ctx.shadowBlur = 20 * progress;
+            ctx.shadowColor = '#2980b9';
+            ctx.setLineDash([8, 4]);
+            ctx.beginPath();
+            ctx.moveTo(e.x+e.size/2, e.y+e.size/2);
+            ctx.lineTo(
+                e.x+e.size/2 + Math.cos(e.laserAngle) * 900,
+                e.y+e.size/2 + Math.sin(e.laserAngle) * 900
+            );
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.shadowBlur = 0;
+            ctx.restore();
+        }
+    }
+
+    // Mermiler
+    for(let b of bullets) {
+        if(b.explosive) {
+            // Roket görünümü - uzun oval gövde + alev
+            let bAngle = Math.atan2(b.vy, b.vx);
+            ctx.save();
+            ctx.translate(b.x, b.y);
+            ctx.rotate(bAngle);
+            ctx.shadowBlur = 10; ctx.shadowColor = '#ff6600';
+            // Alev
+            ctx.fillStyle = '#ff8c00';
+            ctx.beginPath();
+            ctx.moveTo(-8, 0);
+            ctx.lineTo(-16, 4);
+            ctx.lineTo(-16, -4);
+            ctx.closePath(); ctx.fill();
+            // Gövde
+            ctx.fillStyle = b.fromPlayer ? '#c0392b' : '#7f1d1d';
+            ctx.fillRect(-8, -3.5, 16, 7);
+            // Burun
+            ctx.fillStyle = '#2c2c2c';
+            ctx.beginPath();
+            ctx.moveTo(8, -3.5); ctx.lineTo(8, 3.5); ctx.lineTo(13, 0);
+            ctx.closePath(); ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.restore();
+        } else {
+            ctx.fillStyle = b.fromPlayer ? '#f1c40f' : (b.poison ? '#2ecc71' : '#ff4444');
+            ctx.shadowBlur = 8; ctx.shadowColor = ctx.fillStyle;
+            ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    // Partiküller
+    particles.forEach(p => p.draw());
+    burnZones.forEach(z => {
+        let flicker = Math.sin(Date.now()*0.01 + z.x)*0.15 + 0.55;
+        ctx.fillStyle = `rgba(230,80,0,${flicker})`;
+        ctx.shadowBlur = 12; ctx.shadowColor = '#ff4500';
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius, 0, Math.PI*2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(255,140,0,0.6)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    });
+    blastRings.forEach(r => {
+        let alpha = r.life / r.maxLife;
+        ctx.strokeStyle = r.color;
+        ctx.globalAlpha = alpha * 0.8;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, r.radius, 0, Math.PI*2);
+        ctx.stroke();
+        ctx.globalAlpha = alpha * 0.15;
+        ctx.fillStyle = r.color;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+    });
+
+    // Oyuncu
+    let angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.rotate(angle);
+    // Gövde
+    ctx.fillStyle = '#2980b9';
+    ctx.shadowBlur = 15; ctx.shadowColor = '#2980b9';
+    ctx.fillRect(-player.size, -player.size, player.size*2, player.size*2);
+    // Silah
+    ctx.fillStyle = '#555';
+    ctx.fillRect(player.size-5, -4, 18, 8);
+    ctx.shadowBlur = 0;
+    ctx.restore();
+
+    // Can barı (oyuncu)
+    let hpW = 100;
+    let hpX = player.x - hpW/2, hpY = player.y - player.size - 20;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(hpX, hpY, hpW, 6);
+    ctx.fillStyle = player.hp/player.maxHp < 0.3 ? '#e74c3c' : '#3498db';
+    ctx.fillRect(hpX, hpY, hpW * (player.hp/player.maxHp), 6);
+
+    // Checkpoint göstergesi
+    if(checkpoint.room === currentRoom) {
+        ctx.fillStyle = 'rgba(46,204,113,0.15)';
+        ctx.strokeStyle = '#2ecc71';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5,5]);
+        ctx.beginPath();
+        ctx.arc(checkpoint.x, checkpoint.y, 25, 0, Math.PI*2);
+        ctx.fill(); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#2ecc71';
+        ctx.font = 'bold 11px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('💾', checkpoint.x, checkpoint.y + 4);
+        ctx.textAlign = 'left';
+    }
+
+    // Karanlık tünel efekti - sadece etraf görünür
+    if(window._darkMode) {
+        ctx.save();
+        let grad = ctx.createRadialGradient(player.x, player.y, 0, player.x, player.y, 75);
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(0.5, 'rgba(0,0,0,0.2)');
+        grad.addColorStop(1, 'rgba(0,0,0,0.97)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.restore();
+    }
+
+    // Geçiş efekti
+    if(roomTransitionAlpha > 0) {
+        ctx.fillStyle = `rgba(0,0,0,${roomTransitionAlpha})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    ctx.restore();
+}
+
+// ============================================================
+// OYUN DÖNGÜSÜ
+// ============================================================
+function gameLoop() {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+// ============================================================
+// GİRİŞ
+// ============================================================
+window.addEventListener('keydown', e => {
+    keys[e.key.toLowerCase()] = true;
+
+    // Dash (Space)
+    if(e.key === ' ' && gameRunning && !player.frozenByChief) {
+        e.preventDefault();
+        if(player.dashCooldown <= 0) {
+            player.dashDirX = player.lastDirX;
+            player.dashDirY = player.lastDirY;
+            player.dashTimer = 8;
+            player.dashCooldown = 50;
+            screenShake = 4;
+            explosion(player.x, player.y, '#3498db', 8);
+        }
+    }
+
+    // Hile kodu (Ctrl)
+    if(e.key === 'Control') {
+        let code = prompt("Kod:");
+        if(code === "8952") {
+            player.maxHp = 50000;
+            player.hp = 50000;
+            showDialogue("💉 50000 CAN!", 2000);
+        }
+        if(code === "8242") {
+            gameRunning = false;
+            const allCheckpoints = [
+                { id: "throne",       name: "🏛️ Kral'ın Taht Odası" },
+                { id: 'corridor1',    name: '🚪 Koridor I' },
+                { id: 'generalRoom',  name: '⚔️ General Odası' },
+                { id: 'chiefRoom',    name: '💜 Başgeneral Odası' },
+                { id: 'bossGauntlet', name: '🔥 Son Sınav' },
+                { id: 'corridor2',    name: '💀 Koridor II (Komutanlar)' },
+                { id: 'swamp',        name: '🌿 Bataklık' },
+                { id: 'darkTunnel',   name: '🌑 Karanlık Tünel' },
+                { id: 'hybrid2Room',  name: '🔵 Hybrid 2.0' },
+                { id: 'finalWave',    name: '🛡️ Son Dalga' },
+                { id: 'teleportBoss', name: '👻 Hayalet Komutan' },
+                { id: 'rocketBoss',   name: '🚀 Topçu Komutanı' },
+                { id: 'laboratory',   name: '🔬 Laboratuvar' },
+                { id: 'labEscape',    name: '💨 Kaçış Koridoru' },
+                { id: 'mutantZombie', name: '🧟‍♂️ Mutant Zombi' },
+                { id: 'dreamFight',   name: '👤 Rüya - THE HERO' },
+                { id: 'cloneIntro',   name: '🫥 Klon' },
+                { id: 'murdererGhostRoom', name: '👻 THE MURDERER' },
+                { id: 'theKingRoom', name: '👑 THE KING' },
+                { id: 'guardsRoom',  name: '🛡️ Bekçiler' },
+                { id: 'prisonRoom',  name: '🔓 Hapishane' },
+            ];
+            const list = document.getElementById('checkpointList');
+            list.innerHTML = '';
+            allCheckpoints.forEach(cp => {
+                const btn = document.createElement('button');
+                btn.style = 'background:#222; color:#fff; border:2px solid #444; padding:12px 20px; font-size:16px; border-radius:8px; cursor:pointer;';
+                btn.innerText = cp.name;
+                btn.onmouseover = () => btn.style.borderColor = '#f1c40f';
+                btn.onmouseout = () => btn.style.borderColor = '#444';
+                btn.onclick = () => {
+                    document.getElementById('checkpointMenu').style.display = 'none';
+                    enemies = []; bullets = []; roomObjects = []; doors = [];
+                    player.hp = player.maxHp;
+                    player.bandaj = 3;
+                    setupRoom(cp.id);
+                    gameRunning = true;
+                };
+                list.appendChild(btn);
+            });
+            document.getElementById('checkpointMenu').style.display = 'flex';
+        }
+    }
+
+
+
+    // Silah değiştir
+    if(e.key === 'Tab') {
+        e.preventDefault();
+        activeWeaponIdx = (activeWeaponIdx + 1) % inventory.length;
+        let wName = inventory[activeWeaponIdx];
+        showDialogue("🔫 " + weaponStats[wName].name + " seçildi!", 1000);
+        updateInventoryUI();
+    }
+
+    // Bandaj kullan
+    if(e.key.toLowerCase() === 'f' && player.bandaj > 0 && player.hp < player.maxHp) {
+        player.bandaj--;
+        player.hp = Math.min(player.maxHp, player.hp + 50);
+        explosion(player.x, player.y, '#2ecc71', 8);
+        showDialogue('+50 HP (Bandaj)', 1000);
+    }
+});
+window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+canvas.addEventListener('mousemove', e => {
+    let rect = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - rect.left;
+    mouse.y = e.clientY - rect.top;
+});
+
+canvas.addEventListener('mousedown', e => {
+    if(e.button === 0) shoot();
+});
+canvas.addEventListener('mouseup', e => { /* Şimdilik */ });
+
+// Sürekli ateş - fare basılı tutunca
+let mouseDown = false;
+canvas.addEventListener('mousedown', () => mouseDown = true);
+canvas.addEventListener('mouseup', () => mouseDown = false);
+
+// ============================================================
+// ENVANTER UI
+// ============================================================
+// ============================================================
+// GAUNTLET DALGA SİSTEMİ
+// ============================================================
+const gauntletWaves = [
+    [   // Dalga 1: Normal + Miniboss
+        { size:30, hp:150, maxHp:150, speed:2.5, type:'normal', color:'#e74c3c', label:'NORMAL', count:3 },
+        { size:40, hp:400, maxHp:400, speed:1.8, type:'miniboss', color:'#FFB6C1', label:'MİNİBOSS', count:2 },
+    ],
+    [   // Dalga 2: Yeşil Boss
+        { size:45, hp:600, maxHp:600, speed:1.5, type:'greenBoss', color:'#2ecc71', label:'YEŞİL BOSS', count:3, shootCooldown:0 },
+    ],
+    [   // Dalga 3: Boss + Normal
+        { size:55, hp:900, maxHp:900, speed:1.2, type:'boss', color:'#8e44ad', label:'BOSS', count:2 },
+        { size:30, hp:200, maxHp:200, speed:2.5, type:'normal', color:'#e74c3c', label:'NORMAL', count:4 },
+    ],
+    [   // Dalga 4: BigBoss
+        { size:75, hp:2000, maxHp:2000, speed:0.9, type:'bigboss', color:'#27ae60', label:'BİG BOSS', count:2 },
+    ],
+    [   // Dalga 5: Hybrid + Miniboss
+        { size:65, hp:2500, maxHp:2500, speed:1.1, type:'hybridBoss', color:'#2980b9', label:'HYBRİD', count:2, shootCooldown:0 },
+        { size:40, hp:400, maxHp:400, speed:1.8, type:'miniboss', color:'#FFB6C1', label:'MİNİBOSS', count:3 },
+    ],
+    [   // Dalga 6: HEPSI
+        { size:30, hp:200, maxHp:200, speed:2.5, type:'normal', color:'#e74c3c', label:'NORMAL', count:3 },
+        { size:45, hp:700, maxHp:700, speed:1.5, type:'greenBoss', color:'#2ecc71', label:'YEŞİL BOSS', count:2, shootCooldown:0 },
+        { size:55, hp:1200, maxHp:1200, speed:1.2, type:'boss', color:'#8e44ad', label:'BOSS', count:2 },
+        { size:65, hp:3000, maxHp:3000, speed:1.1, type:'hybridBoss', color:'#2980b9', label:'HYBRİD', count:1, shootCooldown:0 },
+    ],
+];
+
+function startGauntletWave() {
+    if(currentRoom !== 'bossGauntlet') return;
+    let waveIdx = window._gauntletWave;
+    if(waveIdx >= gauntletWaves.length) {
+        showDialogue("TÜM DALGALAR GEÇİLDİ! İLERLE...", 3000);
+        setTimeout(() => {
+            doors.push({ x: 375, y: 0, w: 150, h: 30, target: 'corridor2', color: '#27ae60' });
+        }, 3000);
+        return;
+    }
+    window._gauntletWave++;
+    showDialogue("⚔️ DALGA " + window._gauntletWave + " / " + gauntletWaves.length, 2000);
+
+    let wave = gauntletWaves[waveIdx];
+    wave.forEach(group => {
+        let count = group.count || 1;
+        for(let i = 0; i < count; i++) {
+            let e = Object.assign({}, group);
+            e.x = 100 + Math.random() * 700;
+            e.y = 50 + Math.random() * 200;
+            delete e.count;
+            enemies.push(e);
+        }
+    });
+}
+
+function setupCorridor2() {
+    document.getElementById('roomName').innerText = "KORIDOR II";
+    document.getElementById('roomName').style.borderColor = '#8e44ad';
+    document.getElementById('roomName').style.color = '#8e44ad';
+    player.x = 450; player.y = 490;
+    checkpoint = { room: 'corridor2', x: 450, y: 490 };
+        checkpoint.inventory = [...inventory];
+    player.bandaj = 3;
+
+    // Sütunlar
+    roomObjects.push({ x: 80, y: 80, w: 40, h: 40, color: '#1a0030' });
+    roomObjects.push({ x: 780, y: 80, w: 40, h: 40, color: '#1a0030' });
+    roomObjects.push({ x: 80, y: 420, w: 40, h: 40, color: '#1a0030' });
+    roomObjects.push({ x: 780, y: 420, w: 40, h: 40, color: '#1a0030' });
+    roomObjects.push({ x: 300, y: 250, w: 35, h: 35, color: '#1a0030' });
+    roomObjects.push({ x: 565, y: 250, w: 35, h: 35, color: '#1a0030' });
+
+    // 2 Reaper (Azrail)
+    enemies.push({
+        x: 250, y: 100, size: 75, hp: 5000, maxHp: 5000,
+        speed: 0, type: 'reaper', shootCooldown: 0, atkCooldown: 0,
+        color: '#1a0030', label: 'KOMUTAN I',
+        phase2: false, laserCharging: false, laserTimer: 0, laserAngle: 0,
+        atkType: 0
+    });
+    enemies.push({
+        x: 575, y: 100, size: 75, hp: 5000, maxHp: 5000,
+        speed: 0, type: 'reaper', shootCooldown: 0, atkCooldown: 0,
+        color: '#2c0050', label: 'KOMUTAN II',
+        phase2: false, laserCharging: false, laserTimer: 0, laserAngle: 0,
+        atkType: 0
+    });
+
+    showDialogue("💾 CHECKPOINT! KOMUTANLAR SİZİ BEKLİYOR...", 2500);
+    setTimeout(() => {
+        showDialogue("KOMUTAN I: BU YOLDAN GEÇEMEZSİN!", 3000);
+        setTimeout(() => {
+            showDialogue("KOMUTAN II: RUHUNU ALACAĞIZ...", 3000);
+        }, 3500);
+    }, 3000);
+}
+
+function updateInventoryUI() {
+    const invDiv = document.getElementById('inventory');
+    invDiv.innerHTML = '';
+    inventory.forEach((wName, idx) => {
+        const w = weaponStats[wName];
+        const div = document.createElement('div');
+        div.className = 'inv-item' + (idx === activeWeaponIdx ? ' active' : '');
+        div.innerHTML = `🔫 ${w.name}<br><small>${w.damage} hasar</small>`;
+        invDiv.appendChild(div);
+    });
+    const bandajDiv = document.createElement('div');
+    bandajDiv.className = 'inv-item';
+    bandajDiv.innerHTML = `🩹 Bandaj x${player.bandaj}`;
+    invDiv.appendChild(bandajDiv);
+    if(healthPotion) {
+        const potDiv = document.createElement('div');
+        let healSec = Math.ceil((600 - healthPotionTimer) / 60);
+        potDiv.className = 'inv-item';
+        potDiv.innerHTML = `💊 Can İksiri<br><small>+20 HP (${healSec}s)</small>`;
+        invDiv.appendChild(potDiv);
+    }
+    // Silah göstergesini de güncelle
+    let wd = document.getElementById('weaponDisp'); if(wd) wd.innerText = weaponStats[inventory[activeWeaponIdx]]?.name || 'Tabanca';
+}
+
+// ============================================================
+// BAŞLAT
+// ============================================================
+document.getElementById('startBtn').onclick = () => {
+    document.getElementById('startScreen').style.display = 'none';
+    document.getElementById('ui').style.display = 'block';
+    document.getElementById('inventory').style.display = 'flex';
+    gameRunning = true;
+    updateInventoryUI();
+    setupRoom('throne');
+    requestAnimationFrame(gameLoop);
+};
+
+// Otomatik ateş
+setInterval(() => {
+    if(mouseDown && gameRunning) shoot();
+}, 300);
+</script>
+</body>
+</html>
